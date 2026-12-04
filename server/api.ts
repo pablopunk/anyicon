@@ -7,7 +7,7 @@ import type { Models } from "@earendil-works/pi-ai/models";
 import type { WatchHandle } from "@earendil-works/pi-durable";
 import type { WebSocket } from "ws";
 import type { Icon } from "../src/icon/model";
-import type { Analytics, Page } from "./analytics";
+import type { Analytics } from "./analytics";
 import { exportZip } from "./export";
 import { type Agent, HttpError, type Icons } from "./icons";
 import { latestSol, THINKING } from "./model-choice";
@@ -86,7 +86,7 @@ export function createApi(deps: Deps) {
     const account = user.account?.id;
     const track = (name: string, page: string, data?: Record<string, string | number | boolean>) => analytics?.event(request, name, { page, data, account });
     if (path === "/api/seen" && method === "POST") {
-      analytics?.page(request, (await body(request)) as Page, account);
+      analytics?.page(request, await body(request).catch(() => null), account);
       return send(response, 200, { ok: true });
     }
     if (path === "/api/library" && method === "GET") return send(response, 200, await libraryWithIcons(user));

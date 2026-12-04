@@ -43,6 +43,16 @@ describe("analytics", () => {
     expect(JSON.stringify(event)).not.toContain("@");
   });
 
+  it("takes whatever the browser sends without throwing, and leaves out what doesn't check", () => {
+    const fetch = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    const analytics = createAnalytics({ url: "http://umami.lan:3000", website: "site-1" });
+    for (const junk of [null, {}, { url: 5 }, { url: "/", screen: "huge", referrer: "javascript:x", title: { a: 1 } }])
+      expect(() => analytics.page(request(browser), junk as never)).not.toThrow();
+    const last = JSON.parse(String((fetch.mock.calls.at(-1) as unknown as [string, RequestInit])[1].body)).payload;
+    expect(last).toEqual({ website: "site-1", hostname: "anyicon.notflix.us", url: "/" });
+  });
+
   it("does nothing when unconfigured, for bots without a user agent, and never throws when Umami is down", async () => {
     const fetch = vi.fn(async () => {
       throw new Error("ECONNREFUSED");

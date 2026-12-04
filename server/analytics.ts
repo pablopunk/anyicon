@@ -37,6 +37,12 @@ export function createAnalytics(options: { url?: string; website?: string; hostn
 
   function post(request: IncomingMessage, payload: Record<string, unknown>) {
     if (!enabled) return;
+    try {
+      send(request, payload);
+    } catch {} // analytics never breaks a request
+  }
+
+  function send(request: IncomingMessage, payload: Record<string, unknown>) {
     const userAgent = request.headers["user-agent"];
     if (!userAgent) return; // Umami drops these anyway
     const ip = visitorIp(request);
@@ -53,14 +59,19 @@ export function createAnalytics(options: { url?: string; website?: string; hostn
 
   return {
     enabled,
-    /** A page view the browser reported. */
-    page(request: IncomingMessage, page: Page, account?: string) {
+    /** A page view the browser reported. Its fields come from the browser, so each is checked; bad ones are left out. */
+    page(request: IncomingMessage, page: Partial<Record<keyof Page, unknown>> | null, account?: string) {
+      const text = (value: unknown, max: number) => (typeof value === "string" && value ? value.slice(0, max) : undefined);
+      const referrer = text(page?.referrer, 500);
+      const title = text(page?.title, 200);
+      const screen = text(page?.screen, 11);
+      const language = text(page?.language, 35);
       post(request, {
-        url: cleanUrl(page.url),
-        ...(page.referrer && { referrer: page.referrer.slice(0, 500) }),
-        ...(page.title && { title: page.title.slice(0, 200) }),
-        ...(page.screen && /^\d{2,5}x\d{2,5}$/.test(page.screen) && { screen: page.screen }),
-        ...(page.language && { language: page.language.slice(0, 35) }),
+        url: cleanUrl(text(page?.url, 500) ?? "/"),
+        ...(referrer && /^https?:\/\//.test(referrer) && { referrer }),
+        ...(title && { title }),
+        ...(screen && /^\d{2,5}x\d{2,5}$/.test(screen) && { screen }),
+        ...(language && { language }),
         ...(account && { id: account }),
       });
     },
