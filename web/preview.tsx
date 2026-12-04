@@ -1,9 +1,11 @@
-import { DownloadIcon } from "lucide-react";
-import { memo, useMemo } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, RotateCcwIcon } from "lucide-react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { hasMark, type Icon } from "../src/icon/model";
 import { iconSvg, type RenderOptions } from "../src/icon/render";
+import { iconVersionKey, isIconVersion, type IconHistory } from "../src/icon/versions";
+import { api, type LiveState } from "./live";
 
 /** The shared renderer, inline: the same SVG the exports are rasterized from. */
 /** `detail`: draw as if this many pixels wide (keeps fine detail a small picture would drop); shown at `size`. */
@@ -38,41 +40,145 @@ function MenuBar({ icon, tone }: { icon: Icon; tone: "light" | "dark" }) {
 
 const Caption = ({ children }: { children: string }) => <span className="text-[0.6875rem] text-muted-foreground uppercase tracking-wider">{children}</span>;
 
-export function Preview({ icon, id, title, busy }: { icon: Icon | null; id: number; title: string; busy: boolean }) {
+export function Preview({ live, id, title, busy, onRestore }: {
+  live: LiveState;
+  id: number;
+  title: string;
+  busy: boolean;
+  onRestore: (entryId: number) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [versions, setVersions] = useState<IconHistory>();
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: number; icon: Icon } | { id: number; error: string }>();
+  const [historyRetry, setHistoryRetry] = useState(0);
+  const [previewRetry, setPreviewRetry] = useState(0);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+
+  const currentIcon = live.openId === id ? live.icon : null;
+  const checkpoint = live.openId === id ? live.view?.entries.findLast(isIconVersion)?.id : undefined;
+  const matchesCurrent = useMemo(
+    () => !!currentIcon && !!versions?.latestIcon && iconVersionKey(currentIcon) === iconVersionKey(versions.latestIcon),
+    [currentIcon, versions],
+  );
+  const history = matchesCurrent ? versions?.ids.slice(1) ?? [] : versions?.ids ?? [];
+  const entryId = selected !== null && history.includes(selected) ? selected : null;
+  const position = entryId === null ? 0 : history.indexOf(entryId) + 1;
+  const historical = entryId !== null;
+  const preview = saved?.id === entryId ? saved : undefined;
+  const previewError = preview && "error" in preview ? preview.error : null;
+  const icon = historical ? (preview && "icon" in preview ? preview.icon : null) : currentIcon;
   const empty = !icon || !hasMark(icon);
+
+  useEffect(() => {
+    if (checkpoint === undefined && !live.synced) return;
+    let active = true;
+    api<IconHistory>(`/api/icons/${id}/versions`).then(
+      (history) => {
+        if (!active) return;
+        setVersions(history);
+        setHistoryError(null);
+      },
+      (error: Error) => { if (active) setHistoryError(error.message); },
+    );
+    return () => { active = false; };
+  }, [checkpoint, id, historyRetry, live.synced]);
+
+  useEffect(() => {
+    if (entryId === null) return;
+    let active = true;
+    api<Icon>(`/api/icons/${id}/version?entryId=${entryId}`).then(
+      (icon) => { if (active) setSaved({ id: entryId, icon }); },
+      (error: Error) => { if (active) setSaved({ id: entryId, error: error.message }); },
+    );
+    return () => { active = false; };
+  }, [entryId, id, previewRetry]);
+
+  function select(index: number) {
+    setRestoreError(null);
+    setSelected(history[index - 1] ?? null);
+  }
+
+  async function restore() {
+    if (entryId === null || restoring) return;
+    setRestoreError(null);
+    setRestoring(true);
+    try {
+      await onRestore(entryId);
+    } catch (error) {
+      setRestoreError((error as Error).message);
+    } finally {
+      setRestoring(false);
+    }
+  }
+
   // A new key per change replays the reveal, so every edit lands visibly.
-  const version = useMemo(() => (icon ? JSON.stringify(icon).length + icon.dots.length * 7919 : 0), [icon]);
+  const version = icon ? JSON.stringify(icon).length + icon.dots.length * 7919 : 0;
   return (
     <section aria-label="Preview" className="stage-surface relative flex min-w-0 flex-1 flex-col overflow-hidden">
       <header className="flex items-center justify-between gap-3 px-6 pt-5">
         <div className="min-w-0">
           <Caption>Preview</Caption>
-          <h2 className="truncate font-medium text-sm">{title}</h2>
+          <h2 className="truncate font-medium text-sm">{historical ? icon?.name ?? "Saved version" : title}</h2>
         </div>
-        {/* One element in both states: a wrapper around the icon and label would stack them (svg is display:block). */}
-        <Button asChild size="sm" className="shrink-0 rounded-full px-4 shadow-[0_8px_24px_-8px_var(--glow)] aria-disabled:pointer-events-none aria-disabled:opacity-50">
-          <a href={empty ? undefined : `/api/icons/${id}/export.zip`} download aria-disabled={empty}>
-            <DownloadIcon /> Export
-          </a>
-        </Button>
+        {historical ? (
+          <Button size="sm" className="shrink-0 rounded-full px-4" disabled={!preview || !!previewError || restoring} onClick={() => void restore()}>
+            <RotateCcwIcon /> {restoring ? "Restoring…" : "Restore this version"}
+          </Button>
+        ) : (
+          <Button asChild size="sm" className="shrink-0 rounded-full px-4 shadow-[0_8px_24px_-8px_var(--glow)] aria-disabled:pointer-events-none aria-disabled:opacity-50">
+            <a href={empty ? undefined : `/api/icons/${id}/export.zip`} download aria-disabled={empty}>
+              <DownloadIcon /> Export
+            </a>
+          </Button>
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1 items-center justify-center p-8">
-        {empty ? (
+        {previewError ? (
+          <div className="space-y-2 text-center">
+            <p role="alert" className="text-sm text-destructive">{previewError}</p>
+            <Button variant="outline" size="sm" onClick={() => { setSaved(undefined); setPreviewRetry((count) => count + 1); }}>Retry preview</Button>
+          </div>
+        ) : historical && !preview ? (
+          <p role="status" className="text-sm text-muted-foreground">Loading version…</p>
+        ) : empty ? (
           <div className="flex flex-col items-center gap-4 text-center">
-            <div className={cn("grid size-40 grid-cols-6 place-items-center gap-0 rounded-[2.4rem] border border-dashed bg-card/40 p-6", busy && "animate-pulse")}>
+            <div className={cn("grid size-40 grid-cols-6 place-items-center gap-0 rounded-[2.4rem] border border-dashed bg-card/40 p-6", !historical && busy && "animate-pulse")}>
               {Array.from({ length: 36 }, (_, i) => (
                 <span key={i} className="size-2 rounded-full bg-muted-foreground/20" />
               ))}
             </div>
-            <p className="text-muted-foreground text-sm">{busy ? "Placing the first dots…" : "Your icon appears here."}</p>
+            <p className="text-muted-foreground text-sm">{historical ? "This version has no icon artwork." : busy ? "Placing the first dots…" : "Your icon appears here."}</p>
           </div>
         ) : (
-          <div key={version} className="animate-reveal drop-shadow-[0_30px_50px_var(--glow)]">
+          <div key={`${entryId ?? "live"}-${version}`} className="animate-reveal drop-shadow-[0_30px_50px_var(--glow)]">
             <IconImage icon={icon} size={256} />
           </div>
         )}
       </div>
+
+      {(history.length > 0 || historical) && (
+        <nav aria-label="Icon version history" className="mb-4 flex items-center justify-center gap-3">
+          <Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label="Older version" disabled={position >= history.length || restoring} onClick={() => select(position + 1)}>
+            <ChevronLeftIcon />
+          </Button>
+          <span aria-live="polite" className="min-w-28 text-center text-sm text-muted-foreground">
+            {historical ? (position > 0 ? `Version ${history.length - position + 1} of ${history.length + 1}` : "Saved version") : "Current version"}
+          </span>
+          <Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label="Newer version" disabled={!historical || restoring} onClick={() => select(position - 1)}>
+            <ChevronRightIcon />
+          </Button>
+        </nav>
+      )}
+      {historyError && (
+        <div className="mb-4 text-center">
+          <p role="alert" className="text-sm text-destructive">{historyError}</p>
+          <Button variant="ghost" size="sm" onClick={() => { setHistoryError(null); setHistoryRetry((count) => count + 1); }}>Retry older versions</Button>
+        </div>
+      )}
+      {restoreError && <p role="alert" className="mb-4 text-center text-sm text-destructive">{restoreError}</p>}
 
       {!empty && (
         <footer className="mx-auto mb-6 flex w-fit max-w-[calc(100%-3rem)] flex-wrap items-end justify-center gap-x-10 gap-y-4 rounded-2xl border bg-card/70 px-6 py-4 backdrop-blur-xl">

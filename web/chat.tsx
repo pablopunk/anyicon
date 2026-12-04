@@ -166,7 +166,11 @@ function UserMessage({ text, pending = false }: { text: string; pending?: boolea
   );
 }
 
-function Entry({ entry, onBranch, last }: { entry: EntryRecord; onBranch: (entryId: number) => void; last: boolean }) {
+function Entry({ entry, onBranch, last }: {
+  entry: EntryRecord;
+  onBranch: (entryId: number) => void;
+  last: boolean;
+}) {
   const message = entry.model?.[0] as Message | undefined;
   if (entry.kind === "pi.user") return <UserMessage text={partsOf(message).map((p) => p.text ?? "").join("\n")} />;
   if (entry.kind === "pi.assistant") {
@@ -353,7 +357,11 @@ export function Chat({ id, live, onBranch }: ChatProps) {
               )}
               {groups(entries).map((group) => (
                 <MessageScrollerItem key={Array.isArray(group) ? group[0]!.id : group.id} messageId={String(Array.isArray(group) ? group[0]!.id : group.id)} scrollAnchor={!Array.isArray(group) && group.kind === "pi.user"}>
-                  {Array.isArray(group) ? <Trace parts={group.flatMap(toolCalls)} /> : <Entry entry={group} onBranch={onBranch} last={group === lastAssistant && !busy} />}
+                  {Array.isArray(group) ? <Trace parts={group.flatMap(toolCalls)} /> : <Entry
+                    entry={group}
+                    onBranch={onBranch}
+                    last={group === lastAssistant && !busy}
+                  />}
                 </MessageScrollerItem>
               ))}
               {pending.map((text, i) => (

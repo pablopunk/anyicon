@@ -255,6 +255,10 @@ function App() {
     })();
   const variant = (of: number, entryId?: number) =>
     run(async () => go((await api<{ id: number }>(`/api/icons/${of}/fork`, "POST", { entryId })).id))();
+  const restore = async (of: number, entryId: number) => {
+    const { id: restored } = await api<{ id: number }>(`/api/icons/${of}/restore`, "POST", { entryId });
+    if (location.hash === `#/icon/${of}`) go(restored);
+  };
   const remove = (which: number) =>
     run(async () => {
       if (!confirm("Delete this icon?")) return;
@@ -273,7 +277,7 @@ function App() {
         ) : (
           <>
             <Chat key={id} id={id} live={live} onBranch={(entryId) => variant(id, entryId)} />
-            <Preview icon={live.icon} id={id} title={open.title} busy={busy} />
+            <Preview key={id} live={live} id={id} title={open.title} busy={busy} onRestore={(entryId) => restore(id, entryId)} />
           </>
         )}
         {error && (

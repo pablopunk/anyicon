@@ -139,6 +139,18 @@ export function createApi(deps: Deps) {
       track("stopped", "/icon");
       return send(response, 200, { ok: true });
     }
+    if (action === "versions" && method === "GET") return send(response, 200, await icons.versions(id));
+    if (action === "version" && method === "GET") {
+      const entryId = Number(new URL(request.url ?? "/", "http://localhost").searchParams.get("entryId"));
+      if (!Number.isSafeInteger(entryId) || entryId < 1) throw new HttpError(400, "Invalid icon version.");
+      return send(response, 200, await icons.versionIcon(id, entryId));
+    }
+    if (action === "restore" && method === "POST") {
+      const { entryId } = (await body(request)) as { entryId: number };
+      if (!Number.isSafeInteger(entryId) || entryId < 1) throw new HttpError(400, "Invalid icon version.");
+      const { agent, owner } = await agentOf(user);
+      return send(response, 200, { id: await icons.restore(agent, owner, id, entryId) });
+    }
     if (action === "fork" && method === "POST") {
       const { entryId } = (await body(request)) as { entryId?: number };
       const { agent, owner } = await agentOf(user);

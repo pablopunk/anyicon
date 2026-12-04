@@ -1,7 +1,8 @@
 /** Conversations as icons: create, fork into variants, send, stop, delete. The only module besides `harness.ts` that talks to Pi Durable. */
-import type { Conversation, ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { Conversation, ConversationId, Cursor, EntryId, Harness } from "@earendil-works/pi-durable";
 import { blankIcon } from "../src/icon/model";
 import { STYLES } from "../src/icon/styles/index";
+import { iconVersionKey, isIconVersion, type IconHistory } from "../src/icon/versions";
 import { IconDoc, LibraryDoc, type LibraryItem, plain } from "./docs";
 import { BACKGROUND, type ModelChoice } from "./harness";
 
@@ -27,6 +28,34 @@ export function createIcons(harness: Harness) {
     return harness.commit(async (tx) => plain((await tx.doc(LibraryDoc)).items), BACKGROUND);
   }
 
+  async function requireVersion(target: Conversation, at: EntryId) {
+    const { items } = await target.entries({ minEntryId: at, maxEntryId: at }, 1, undefined, BACKGROUND);
+    if (!items[0] || !isIconVersion(items[0])) throw new HttpError(404, "No such icon version.");
+  }
+
+  async function fork(agent: Agent, owner: string, id: number, entryId?: number, restore = false): Promise<number> {
+    const parent = await conversation(id);
+    if (restore) await requireVersion(parent, entryId as EntryId);
+    const at =
+      entryId ?? (await parent.entries({ order: "descending" }, 1, undefined, BACKGROUND)).items[0]?.id ?? undefined;
+    const init = async (tx: Parameters<NonNullable<Parameters<Harness["createConversation"]>[0]["init"]>>[0], forkId: ConversationId) => {
+      const doc = await tx.doc(IconDoc, forkId);
+      if (at === undefined) doc.icon = plain((await tx.doc(IconDoc, parent.id)).icon);
+      if (!restore) {
+        doc.icon.name = `${doc.icon.name.replace(/ variant( \d+)?$/, "")} variant`;
+        doc.past = [];
+      }
+      const now = Date.now();
+      (await tx.doc(LibraryDoc)).items.push({ id: Number(forkId), title: doc.icon.name, createdAt: now, updatedAt: now, forkOf: id, owner });
+    };
+    const options = { ownership: { kind: "ownerless" as const }, init };
+    const created =
+      at === undefined
+        ? await harness.createConversation({ ...options, agent }, BACKGROUND)
+        : await parent.fork(at as EntryId, options, BACKGROUND);
+    return Number(created.id);
+  }
+
   return {
     library,
 
@@ -49,25 +78,45 @@ export function createIcons(harness: Harness) {
       return Number(created.id);
     },
 
-    /** A variant: a fork at `entryId` (default: the newest entry), starting with the icon as it was there. */
-    async fork(agent: Agent, owner: string, id: number, entryId?: number): Promise<number> {
-      const parent = await conversation(id);
-      const at =
-        entryId ?? (await parent.entries({ order: "descending" }, 1, undefined, BACKGROUND)).items[0]?.id ?? undefined;
-      const init = async (tx: Parameters<NonNullable<Parameters<Harness["createConversation"]>[0]["init"]>>[0], forkId: ConversationId) => {
-        const doc = await tx.doc(IconDoc, forkId);
-        if (at === undefined) doc.icon = plain((await tx.doc(IconDoc, parent.id)).icon);
-        doc.icon.name = `${doc.icon.name.replace(/ variant( \d+)?$/, "")} variant`;
-        doc.past = [];
-        const now = Date.now();
-        (await tx.doc(LibraryDoc)).items.push({ id: Number(forkId), title: doc.icon.name, createdAt: now, updatedAt: now, forkOf: id, owner });
-      };
-      const options = { ownership: { kind: "ownerless" as const }, init };
-      const created =
-        at === undefined
-          ? await harness.createConversation({ ...options, agent }, BACKGROUND)
-          : await parent.fork(at as never, options, BACKGROUND);
-      return Number(created.id);
+    /** A variant starts with the icon as it was at the chosen entry. */
+    fork,
+
+    /** Keep the first checkpoint for each consecutive icon state, including compacted history. */
+    async versions(id: number): Promise<IconHistory> {
+      const target = await conversation(id);
+      const ids: number[] = [];
+      let latestIcon: IconHistory["latestIcon"] = null;
+      let previousKey = iconVersionKey(blankIcon());
+      let cursor: Cursor | undefined;
+      do {
+        const page = await target.entries({ order: "ascending" }, 100, cursor, BACKGROUND);
+        for (const entry of page.items) {
+          if (!isIconVersion(entry)) continue;
+          const state = await harness.snapshotAsOf(IconDoc, target.id, entry.id, BACKGROUND);
+          if (!state) continue;
+          const key = iconVersionKey(state.icon);
+          if (key === previousKey) continue;
+          ids.push(Number(entry.id));
+          latestIcon = plain(state.icon);
+          previousKey = key;
+        }
+        cursor = page.next;
+      } while (cursor);
+      return { ids: ids.reverse(), latestIcon };
+    },
+
+    async versionIcon(id: number, entryId: number) {
+      const target = await conversation(id);
+      const at = entryId as EntryId;
+      await requireVersion(target, at);
+      const state = await harness.snapshotAsOf(IconDoc, target.id, at, BACKGROUND);
+      if (!state) throw new HttpError(404, "No such icon version.");
+      return plain(state.icon);
+    },
+
+    /** Resume an earlier version while keeping the source conversation in the library. */
+    restore(agent: Agent, owner: string, id: number, entryId: number) {
+      return fork(agent, owner, id, entryId, true);
     },
 
     /** Runs on the sender's model and sign-in: whoever writes next pays for the turn. */
