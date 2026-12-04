@@ -1,4 +1,4 @@
-import { CopyPlusIcon, PlusIcon, SettingsIcon, Trash2Icon } from "lucide-react";
+import { CopyPlusIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { hasMark } from "../src/icon/model";
+import { boltThumbnail } from "../src/icon/samples";
+import { STYLES } from "../src/icon/styles/index";
 import { Chat, Composer, STARTERS } from "./chat";
 import { api, type LiveState, openIcon, prefetch, reportPage, useLive } from "./live";
 import { IconImage, Preview } from "./preview";
@@ -119,9 +121,71 @@ function Rail({ live, id, onVariant, onDelete, onSettings }: {
   );
 }
 
-/** No icon open: the brand, one input, and starters. Sending makes the icon and its first message at once. */
-function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text?: string) => void }) {
+const STYLE_KEY = "anyicon.style";
+
+/** The style picked for new icons ("" lets the AI choose), remembered in this browser when it can be. */
+function usePickedStyle(): [string, (style: string) => void] {
+  const [style, setStyle] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STYLE_KEY) ?? "";
+      return saved in STYLES ? saved : "";
+    } catch {
+      return "";
+    }
+  });
+  const pick = (next: string) => {
+    setStyle(next);
+    try {
+      localStorage.setItem(STYLE_KEY, next);
+    } catch {}
+  };
+  return [style, pick];
+}
+
+/** Let the AI choose, or one of the styles, each shown by the same bolt drawn in it. */
+function StylePicker({ style, onPick }: { style: string; onPick: (style: string) => void }) {
+  const options = [{ id: "", name: "Let AI choose", summary: "The AI picks the style that fits what you describe." }, ...Object.values(STYLES)];
+  return (
+    <div role="radiogroup" aria-label="Style" className="flex flex-wrap items-center gap-1">
+      {options.map((option) => {
+        const active = option.id === style;
+        return (
+          <Tooltip key={option.id || "ai"}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={option.name}
+                onClick={() => onPick(option.id)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1.5 text-xs transition-colors",
+                  active ? "border-ring/60 bg-primary/15 text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {option.id ? (
+                  <IconImage icon={boltThumbnail(option.id)} size={22} detail={96} markScale={0.82} className="shrink-0" />
+                ) : (
+                  <SparklesIcon className="size-5 shrink-0 p-0.5 text-primary" aria-hidden />
+                )}
+                {option.name}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent className="flex max-w-72 items-center gap-3 p-2.5">
+              {option.id && <IconImage icon={boltThumbnail(option.id)} size={72} detail={256} className="shrink-0" />}
+              <span>{option.summary}</span>
+            </TooltipContent>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+}
+
+/** No icon open: the brand, one input with the style picker, and starters. Sending makes the icon and its first message at once. */
+function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text: string | undefined, style: string) => void }) {
   const [draft, setDraft] = useState("");
+  const [style, pick] = usePickedStyle();
   return (
     <main className="welcome stage-surface flex flex-1 items-center justify-center overflow-y-auto p-8">
       <div className="flex w-full max-w-xl flex-col items-center gap-8">
@@ -135,14 +199,20 @@ function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text?
           </div>
         </div>
         <div className="w-full">
-          <Composer draft={draft} setDraft={setDraft} onSend={(text) => onStart(text)} placeholder="A dotted lightning bolt for a menu bar app…" />
+          <Composer
+            draft={draft}
+            setDraft={setDraft}
+            onSend={(text) => onStart(text, style)}
+            placeholder="A lightning bolt for a menu bar app…"
+            accessory={<StylePicker style={style} onPick={pick} />}
+          />
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           {STARTERS.map((starter) => (
             <button
               key={starter}
               type="button"
-              onClick={() => onStart(starter)}
+              onClick={() => onStart(starter, style)}
               className="rounded-full border bg-card/70 px-3 py-1.5 text-muted-foreground text-sm backdrop-blur transition-colors hover:border-ring/50 hover:text-foreground"
             >
               {starter}
@@ -177,9 +247,9 @@ function App() {
     setError(null);
     work().catch((e: Error) => setError(e.message));
   };
-  const start = (text?: string) =>
+  const start = (text?: string, style = "") =>
     run(async () => {
-      const created = (await api<{ id: number }>("/api/icons", "POST")).id;
+      const created = (await api<{ id: number }>("/api/icons", "POST", style ? { style } : undefined)).id;
       if (text) await api(`/api/icons/${created}/messages`, "POST", { text, requestId: crypto.randomUUID() });
       go(created);
     })();

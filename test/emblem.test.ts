@@ -42,6 +42,16 @@ describe("the emblem style", () => {
     expect(alphaAt(mark, 64, 2, 62)).toBe(0);
   });
 
+  it("comes solid or dotted from the same settings", () => {
+    const icon = bolt();
+    expect(iconSvg({ ...icon, style: "solid-emblem" }, { size: 256 }).match(/<circle/g)?.length ?? 0).toBeLessThan(
+      iconSvg(icon, { size: 256 }).match(/<circle/g)!.length,
+    );
+    expect(iconSvg({ ...icon, style: "solid-emblem" }, { size: 256, shape: "none" })).not.toContain("<circle");
+    // A texture set on the icon wins over the style's preset.
+    expect(iconSvg({ ...icon, style: "solid-emblem", emblem: { texture: 0.6 } }, { size: 256, shape: "none" })).toContain("<circle");
+  });
+
   it("drops the texture when its dots would blur, keeps the silhouette", () => {
     const icon = bolt();
     expect(iconSvg(icon, { size: 16, shape: "none" })).not.toContain("<circle");
@@ -77,6 +87,27 @@ describe("the emblem style", () => {
   it("keeps its defs apart from the tile's", () => {
     const ids = [...iconSvg(bolt(), { size: 128 }).matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("draws each shape color as its own body, ids still unique", () => {
+    const icon = bolt();
+    icon.style = "solid-emblem";
+    icon.shapes = [
+      { id: "trail", op: "add", color: "#6B3FA0", corners: [{ x: 2, y: 14 }, { x: 16, y: 14 }, { x: 16, y: 18 }, { x: 2, y: 18 }] },
+      { id: "star", op: "add", color: "#E8B23A", corners: [{ x: 18, y: 8 }, { x: 28, y: 16 }, { x: 18, y: 24 }] },
+    ];
+    const svg = iconSvg(icon, { size: 128, shape: "none" });
+    expect(svg).toContain("#6B3FA0");
+    expect(svg).toContain("#E8B23A");
+    const ids = [...iconSvg(icon, { size: 128 }).matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    // The purple trail on the left is purple-ish (blue over green), the gold star on the right warm (red over blue).
+    const { data } = svgPixels(svg, 128);
+    const px = (x: number, y: number) => [...data.slice((y * 128 + x) * 4, (y * 128 + x) * 4 + 3)];
+    const [r1, g1, b1] = px(28, 64);
+    const [r2, , b2] = px(88, 64);
+    expect(b1! > g1!).toBe(true);
+    expect(r2! > b2!).toBe(true);
   });
 
   it("previews without errors", () => {

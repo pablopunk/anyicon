@@ -1,13 +1,20 @@
 ---
 name: emblem-icons
-description: Design rules for the "emblem" style — a solid shape with round corners, a light rim, a drop shadow and a fine dot texture inside. Read before designing any emblem mark.
+description: Design rules for the emblem styles ("solid-emblem" and "emblem", the dotted emblem) — a solid shape with round corners, a lit rim, a drop shadow, and in the dotted one a fine dot texture inside. Read before designing any emblem mark.
 ---
 
 # Emblem icons
 
-An emblem mark is the outline itself, drawn as one solid body. Dots are a texture on the body, not the shape: the
-texture comes from the outlines when the icon is drawn. The mark's own dots (from `fill`, `add_dots`, …) are not drawn
-in this style, so don't use the dot tools here.
+An emblem mark is the outline itself, drawn as one solid body. Two styles share these rules and every `set_emblem`
+setting; they only start from different settings:
+- **Emblem** (`solid-emblem`): the badge alone, no texture. Bold and calm: app tiles, brand marks, simple shapes.
+- **Emblem & Dots** (`emblem`): the same badge with a fine dot texture inside that catches the light. Richer and more
+  crafted; it bridges to the dotted style. Use it when the person wants dots but a solid, readable silhouette.
+
+Dots in the dotted emblem are a texture on the body, not the shape: the texture comes from the outlines when the icon
+is drawn. The mark's own dots (from `fill`, `add_dots`, …) are not drawn in either style, so don't use the dot tools
+here. `set_emblem` stores only what you change; the rest follows the style, so switching between the two emblem styles
+adds or removes the texture unless you set `texture` yourself.
 
 The look, from outside in: a soft drop shadow; a rim lit by the way each edge faces (cream on edges facing up and
 left, the `edge` color across, deeper copper on edges facing down and right, turning smoothly round the corners); the
@@ -24,6 +31,11 @@ with `op: "add"` merge into one body; `op: "cut"` punches holes (the rim runs ar
 The outline you give is the **core**: the drawn mark grows by `radius + rim` on every side, with round corners. So keep
 the core that much inside where you want the outer edge, about 1.2 units on a 32 box with the defaults. Sharp tips
 get rounded and come out shorter; extend them a little.
+
+Emblems can curve: a step `{curve: {x, y}, to: {x, y}}` bends toward the curve point on its way to `to`. Use curves
+for what is round in the real thing (a rocket's nose, swept fins, a flame, a leaf, a drop) and keep straight edges
+where the object is straight; a mark of only curves goes soft and loses its stance. Curves suit both emblem styles; the
+dots style can take them too, but its rows read best along straight edges.
 
 ## 2. Proportions that work (32-unit box)
 - `radius` 0.4–0.6: soft corners that still read as straight-edged. Above 1 the mark turns blobby.
@@ -53,6 +65,12 @@ Three colors carry it, all warm or all cool together:
 - `emblem.edge`: the rim, lighter and more saturated than the body (gold `#E9B86A`).
 - `colors.accent`: the light: the rim's top-left highlight, the texture, the tile's corner dots and tile rim (pale gold
   `#FFE7B0`).
+
+Shapes can have their own colors: `color_shape` (or `color` on `set_shape`) gives a shape its own body color, and its
+rim follows (that color lightened toward the accent) unless you give it its own `edge`. Each color is drawn as its
+own lit body, later shapes over earlier ones, under one shared drop shadow: a gold star over purple trails, a red
+cap on a white bottle. Draw the shape that should sit on top last. Keep the colors in one light: the accent lights
+them all, so pick body colors of similar depth and let one carry the mark.
 
 A dark tile (`from`/`to` two dark tones of the same hue, `glow` slightly lighter) makes the rim glow. The tile's
 `corner_dots` echo the texture: keep them on.

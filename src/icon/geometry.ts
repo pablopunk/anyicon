@@ -37,7 +37,12 @@ export type Step =
   | { angle: number; toX: number }
   | { angle: number; toY: number }
   /** Run along `angle` until meeting the line through `through` (or the first corner) at `meetAngle`. */
-  | { angle: number; meetAngle: number; through?: Point };
+  | { angle: number; meetAngle: number; through?: Point }
+  /** A curve to `to`, bending toward `curve` (a quadratic Bézier control point), drawn as short edges. */
+  | { curve: Point; to: Point };
+
+/** Short edges per curve: smooth at 1024 px, few enough for the fill and the lighting to stay fast. */
+const CURVE_SEGMENTS = 14;
 
 function meet(from: Point, angle: number, through: Point, meetAngle: number): Point {
   const way = direction(angle);
@@ -54,7 +59,14 @@ export function outlineFromSteps(start: Point, steps: readonly Step[]): Point[] 
   for (const step of steps) {
     const from = corners[corners.length - 1] as Point;
     let next: Point;
-    if ("x" in step && "y" in step) next = { x: step.x, y: step.y };
+    if ("curve" in step) {
+      for (let index = 1; index < CURVE_SEGMENTS; index++) {
+        const t = index / CURVE_SEGMENTS;
+        const [a, b, c] = [(1 - t) ** 2, 2 * (1 - t) * t, t ** 2];
+        corners.push({ x: a * from.x + b * step.curve.x + c * step.to.x, y: a * from.y + b * step.curve.y + c * step.to.y });
+      }
+      next = step.to;
+    } else if ("x" in step && "y" in step) next = { x: step.x, y: step.y };
     else if ("length" in step) {
       const way = direction(step.angle);
       next = { x: from.x + way.x * step.length, y: from.y + way.y * step.length };
@@ -190,7 +202,28 @@ export function fillShapes(mark: Pick<Mark, "grid" | "dot">, shapes: readonly Sh
     for (const [left, right] of rowSpans(shapes, y))
       dots.push(...fillSpan(left, right, y, mark.grid.pitch, mark.dot));
   }
-  return dots.map(({ x, y, r }) => ({ x: round(x), y: round(y), r: round(r) }));
+  return shapeColors(
+    dots.map(({ x, y, r }) => ({ x: round(x), y: round(y), r: round(r) })),
+    shapes,
+  );
+}
+
+/** Whether a point is inside an outline (on a row through it). */
+export const insideShape = (shape: Shape, { x, y }: Point) => insideSpans(shape.corners, y).some(([l, r]) => x >= l - 1e-6 && x <= r + 1e-6);
+
+/**
+ * Dots inside a colored add shape take its color; the last shape drawn wins where they overlap. With `only`, only dots
+ * inside that shape change (and lose a color it no longer has). Other dots keep theirs.
+ */
+export function shapeColors(dots: readonly Dot[], shapes: readonly Shape[], only?: string): Dot[] {
+  const adds = shapes.filter((s) => s.op === "add");
+  if (!only && !adds.some((s) => s.color)) return [...dots];
+  return dots.map((dot) => {
+    const top = adds.findLast((s) => insideShape(s, dot));
+    if (!top || (only !== undefined && top.id !== only) || (!only && !top.color)) return dot;
+    const { color: _, ...plain } = dot;
+    return top.color ? { ...plain, color: top.color } : plain;
+  });
 }
 
 export function snapToGrid(grid: Grid, { x, y }: Point): Point {

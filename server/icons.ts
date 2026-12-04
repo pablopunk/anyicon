@@ -1,6 +1,7 @@
 /** Conversations as icons: create, fork into variants, send, stop, delete. The only module besides `harness.ts` that talks to Pi Durable. */
 import type { Conversation, ConversationId, Cursor, EntryId, Harness } from "@earendil-works/pi-durable";
 import { blankIcon } from "../src/icon/model";
+import { STYLES } from "../src/icon/styles/index";
 import { iconVersionKey, isIconVersion, type IconHistory } from "../src/icon/versions";
 import { IconDoc, LibraryDoc, type LibraryItem, plain } from "./docs";
 import { BACKGROUND, type ModelChoice } from "./harness";
@@ -58,14 +59,16 @@ export function createIcons(harness: Harness) {
   return {
     library,
 
-    async create(agent: Agent, owner: string): Promise<number> {
+    /** A new icon; `style`, when given, is the person's pick and the AI keeps it. */
+    async create(agent: Agent, owner: string, style?: string): Promise<number> {
+      if (style !== undefined && !STYLES[style]) throw new HttpError(400, `No style "${style}".`);
       const created = await harness.createConversation(
         {
           ownership: { kind: "ownerless" },
           agent,
           init: async (tx, id) => {
             const doc = await tx.doc(IconDoc, id);
-            doc.icon = blankIcon();
+            doc.icon = style ? { ...blankIcon(), style, stylePicked: true } : blankIcon();
             const now = Date.now();
             (await tx.doc(LibraryDoc)).items.push({ id: Number(id), title: doc.icon.name, createdAt: now, updatedAt: now, owner });
           },

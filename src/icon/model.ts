@@ -5,8 +5,11 @@ export type Point = { x: number; y: number };
 export type Dot = { x: number; y: number; r: number; color?: string };
 /** Rows are `pitch` apart starting at `y`; each row starts `slant` further right than the one above. */
 export type Grid = { pitch: number; slant: number; x: number; y: number };
-/** A straight-edged outline. `cut` shapes punch holes in the `add` shapes. */
-export type Shape = { id: string; op: "add" | "cut"; corners: Point[] };
+/**
+ * An outline. `cut` shapes punch holes in the `add` shapes. An add shape may have its own `color` (#hex), and in the
+ * emblem styles its own rim `edge`; without them it takes the mark's.
+ */
+export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; color?: string; edge?: string };
 
 /** A mark: dots in a `box`-unit square. `dot` is the full dot diameter. */
 export type Mark = { box: number; grid: Grid; dot: number; dots: Dot[] };
@@ -46,6 +49,8 @@ export type Icon = Mark & {
   name: string;
   /** Style id, see `styles/`. */
   style: string;
+  /** The person picked the style when starting the icon; the AI keeps it unless they ask for another. */
+  stylePicked?: boolean;
   shapes: Shape[];
   /** The simplified mark used when the mark is drawn smaller than `smallBelow` pixels. */
   small: Mark | null;
@@ -55,8 +60,8 @@ export type Icon = Mark & {
   tile: Tile;
   /** Edge angles the icon is built from, in degrees (0 flat, 90 upright); lines snap to them. */
   angles: number[];
-  /** Settings of the "emblem" style. Missing on older icons: `emblemOf` fills in the defaults. */
-  emblem?: Emblem;
+  /** Emblem settings set on this icon; `emblemOf` fills the rest from the style's preset and the defaults. */
+  emblem?: Partial<Emblem>;
 };
 
 /**
@@ -100,7 +105,23 @@ export const EMBLEM_DEFAULTS: Emblem = {
   textureLight: 0.8,
 };
 
-export const emblemOf = (icon: Pick<Icon, "emblem">): Emblem => ({ ...EMBLEM_DEFAULTS, ...icon.emblem });
+/**
+ * The emblem family: one renderer, styles that differ only in their starting settings. "emblem" keeps its id (saved
+ * icons use it) and is the dotted one; "solid-emblem" is the same badge without the texture.
+ */
+export const EMBLEM_PRESETS: Record<string, Partial<Emblem>> = {
+  "solid-emblem": { texture: 0 },
+  emblem: {},
+};
+
+export const isEmblem = (style: string) => style in EMBLEM_PRESETS;
+
+/** The emblem settings in effect: defaults, then the style's preset, then what was set on this icon. */
+export const emblemOf = (icon: Pick<Icon, "emblem" | "style">): Emblem => ({
+  ...EMBLEM_DEFAULTS,
+  ...EMBLEM_PRESETS[icon.style],
+  ...icon.emblem,
+});
 
 /** Whether there is anything to draw yet: dots, or (for shape-drawn styles) an outline. */
 export const hasMark = (icon: Icon): boolean => icon.dots.length > 0 || (icon.style !== "dotted" && icon.shapes.some((s) => s.op === "add"));

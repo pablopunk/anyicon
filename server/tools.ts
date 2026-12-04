@@ -12,6 +12,7 @@ import {
   edgeAngles,
   ellipse,
   fillShapes,
+  shapeColors,
   gridForBox,
   shapesForBox,
   layDots,
@@ -26,7 +27,7 @@ import {
   type Step,
   traceCoverage,
 } from "../src/icon/geometry";
-import { emblemOf, FINISHES, hasMark, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
+import { emblemOf, FINISHES, hasMark, isEmblem, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
 import { IconDoc, LibraryDoc, plain } from "./docs";
 import { exportZip } from "./export";
@@ -133,7 +134,7 @@ function keepColors(dots: Mark["dots"], old: readonly Mark["dots"][number][], re
     for (const candidate of old)
       if (!best || Math.hypot(candidate.x - dot.x, candidate.y - dot.y) < Math.hypot(best.x - dot.x, best.y - dot.y)) best = candidate;
     const near = best && Math.hypot(best.x - dot.x, best.y - dot.y) <= reach;
-    return near && best!.color ? { ...dot, color: best!.color } : dot;
+    return near && best!.color && !dot.color ? { ...dot, color: best!.color } : dot;
   });
 }
 
@@ -144,18 +145,18 @@ function emblemLine(icon: Icon): string {
 
 function iconReport(icon: Icon, withDots: boolean): string {
   const lines = [
-    `"${icon.name}" style ${icon.style}, finish ${icon.finish}`,
+    `"${icon.name}" style ${icon.style}${icon.stylePicked ? " (picked by the user: keep it unless they ask for another)" : ""}, finish ${icon.finish}`,
     markSummary(icon, "full"),
     icon.small ? markSummary(icon, "small") + `\n(small mark used below ${icon.smallBelow} px)` : "small mark: none",
     `angles: ${icon.angles.join("°, ") || "none"}${icon.angles.length ? "°" : ""}`,
     `colors: mark ${icon.colors.mark}, accent ${icon.colors.accent}, menu bar ${icon.colors.menubar}`,
     dotColors(icon),
-    ...(icon.style === "emblem" ? [emblemLine(icon)] : []),
+    ...(isEmblem(icon.style) ? [emblemLine(icon)] : []),
     `tile: ${icon.tile.shape}, ${icon.tile.from} → ${icon.tile.to}, glow ${icon.tile.glow ?? "none"}, rim ${icon.tile.rim}, corner dots ${icon.tile.cornerDots}, mark scale ${icon.tile.scale}`,
   ];
   for (const shape of icon.shapes) {
     lines.push(
-      `shape ${shape.id} (${shape.op}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
+      `shape ${shape.id} (${shape.op}${shape.color ? `, color ${shape.color}` : ""}${shape.edge ? `, edge ${shape.edge}` : ""}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
     );
   }
   if (withDots) {
@@ -194,7 +195,12 @@ function tool<S extends TSchema>(
 
 function rememberAngles(icon: Icon, corners: readonly Point[]): number[] {
   const known = [...icon.angles];
-  for (const angle of edgeAngles(corners)) {
+  // Only edges long enough to be designed: a curve's short edges would flood the list.
+  const long = edgeAngles(corners).filter((_, i) => {
+    const a = corners[i]!, b = corners[(i + 1) % corners.length]!;
+    return Math.hypot(b.x - a.x, b.y - a.y) >= 1.5;
+  });
+  for (const angle of long) {
     if ([0, 90].some((a) => angleGap(a, angle) < 0.3)) continue;
     if (!known.some((a) => angleGap(a, angle) < 0.3)) known.push(angle);
   }
@@ -268,13 +274,52 @@ const StepSchema = Type.Union([
   Type.Object({ angle: Type.Number(), toX: Type.Number() }),
   Type.Object({ angle: Type.Number(), toY: Type.Number() }),
   Type.Object({ angle: Type.Number(), meetAngle: Type.Number(), through: Type.Optional(P) }),
+  Type.Object({ curve: P, to: P }),
 ]);
+
+const ShapeColorParams = {
+  color: Type.Optional(
+    Type.Union([Type.String(), Type.Null()], {
+      description: "This shape's own #hex color, in every style (null: back to the mark color). Kept when the shape is replaced without one.",
+    }),
+  ),
+  edge: Type.Optional(Type.Union([Type.String(), Type.Null()], { description: "Emblem styles: this shape's own rim #hex color (null: derived from its color)." })),
+};
+
+function withShapeColors(shape: Shape, args: { color?: string | null; edge?: string | null }): Shape {
+  const next = { ...shape };
+  for (const key of ["color", "edge"] as const) {
+    const value = args[key];
+    if (value === undefined) continue;
+    if (value === null) delete next[key];
+    else if (!isColor(value)) throw new Error(`${key} must be a #hex color.`);
+    else next[key] = value;
+  }
+  if (next.op === "cut" && (next.color || next.edge)) throw new Error("Cut shapes have no color.");
+  return next;
+}
+
+const colorShape = tool(
+  "color_shape",
+  "Give one add shape its own color (and, in the emblem styles, its own rim edge color), e.g. a gold star with purple trails. Works in every style: the emblem styles draw each color as its own lit body; in the dots style the dots inside the shape take the color (the last shape wins where shapes overlap). null returns the shape to the mark color.",
+  Type.Object({ id: Type.String(), ...ShapeColorParams }),
+  async (args, api, context) => {
+    const icon = await editIcon(api, context, (icon) => {
+      const old = icon.shapes.find((s) => s.id === args.id);
+      if (!old) throw new Error(`No shape ${args.id}.`);
+      const shapes = icon.shapes.map((s) => (s === old ? withShapeColors(s, args) : s));
+      return { ...icon, shapes, dots: shapeColors(icon.dots, shapes, args.id) };
+    });
+    const shape = icon.shapes.find((s) => s.id === args.id)!;
+    return done(icon, `Shape ${args.id}: ${shape.color ? `color ${shape.color}` : "the mark color"}${shape.edge ? `, edge ${shape.edge}` : ""}.`);
+  },
+);
 
 const setShape = tool(
   "set_shape",
   [
     "Add or replace a straight-edged outline (by id) and, by default, refill all shapes with dots row by row from edge to edge.",
-    "Give exactly one of: corners (absolute points); start + steps (each step an absolute {x,y}, or an edge at an angle: {angle,length}, {angle,toX}, {angle,toY}, or {angle,meetAngle,through?} which runs until it meets the line through `through` (default: the start) at meetAngle — use it to derive a corner from two known edge angles); ellipse {cx,cy,rx,ry}; polygon {cx,cy,radius,sides,rotation}.",
+    "Give exactly one of: corners (absolute points); start + steps (each step an absolute {x,y}, or an edge at an angle: {angle,length}, {angle,toX}, {angle,toY}, or {angle,meetAngle,through?} which runs until it meets the line through `through` (default: the start) at meetAngle — use it to derive a corner from two known edge angles; or a curve {curve:{x,y}, to:{x,y}} that bends toward the curve point on its way to `to`); ellipse {cx,cy,rx,ry}; polygon {cx,cy,radius,sides,rotation}.",
     "Angles are degrees: 0 points right, 90 up, 180 left, 270 down (y grows downward). op 'cut' punches a hole. Coordinates are mark units in the full mark's box.",
   ].join(" "),
   Type.Object({
@@ -288,6 +333,7 @@ const setShape = tool(
       Type.Object({ cx: Type.Number(), cy: Type.Number(), radius: Type.Number(), sides: Type.Integer({ minimum: 3 }), rotation: Type.Optional(Type.Number()) }),
     ),
     fill: Type.Optional(Type.Boolean({ description: "Refill all shapes now (replaces hand edits). Default true." })),
+    ...ShapeColorParams,
   }),
   async (args, api, context) => {
     let corners: Point[];
@@ -302,7 +348,8 @@ const setShape = tool(
     const icon = await editIcon(api, context, (icon) => {
       id ||= `s${icon.shapes.length + 1}`;
       while (!args.id && icon.shapes.some((s) => s.id === id)) id = `s${Number(id.slice(1)) + 1}`;
-      const shape: Shape = { id, op: args.op ?? "add", corners };
+      const old = icon.shapes.find((s) => s.id === id);
+      const shape = withShapeColors({ id, op: args.op ?? "add", corners, ...(old?.color && { color: old.color }), ...(old?.edge && { edge: old.edge }) }, args);
       const shapes = icon.shapes.some((s) => s.id === id)
         ? icon.shapes.map((s) => (s.id === id ? shape : s))
         : [...icon.shapes, shape];
@@ -678,7 +725,7 @@ const setTile = tool(
 
 const setEmblem = tool(
   "set_emblem",
-  "Settings of the emblem style (lengths in mark units of the full box). radius: corner rounding, the shapes grow this much with round corners. rim: width of the light rim around the body (0 for none); edge: its #hex color, lightening toward the accent at the top left. shadow: drop shadow strength 0–1. texture: spacing of the fine dot texture inside the body (0 for none; about 0.6 on a 32 box); texture_dot: dot diameter as a share of that spacing. texture_alpha: 2–6 alpha stops (0–1) spread evenly across the mark along texture_angle (degrees: 0 right, 90 up, -45 toward the bottom right), e.g. [1, 0.3] fades away from the light, [1, 0.35, 0.9, 0.3] makes bands. texture_shrink: how much the dots shrink along the same direction (0 one size, 1 strong). texture_light: how much the texture's alpha follows the edges' light (0–1): brighter inside edges facing the light, dimmer inside edges facing away. The body is painted in the mark color, the texture in the accent.",
+  "Settings of the emblem style (lengths in mark units of the full box). radius: corner rounding, the shapes grow this much with round corners. rim: width of the light rim around the body (0 for none); edge: its #hex color, lightening toward the accent at the top left. shadow: drop shadow strength 0–1. texture: spacing of the fine dot texture inside the body (0 for none; about 0.6 on a 32 box); texture_dot: dot diameter as a share of that spacing. texture_alpha: 2–6 alpha stops (0–1) spread evenly across the mark along texture_angle (degrees: 0 right, 90 up, -45 toward the bottom right), e.g. [1, 0.3] fades away from the light, [1, 0.35, 0.9, 0.3] makes bands. texture_shrink: how much the dots shrink along the same direction (0 one size, 1 strong). texture_light: how much the texture's alpha follows the edges' light (0–1): brighter inside edges facing the light, dimmer inside edges facing away. The body is painted in the mark color (or each shape's own color, see color_shape), the texture in the accent.",
   Type.Object({
     radius: Type.Optional(Type.Number({ minimum: 0, maximum: 4 })),
     rim: Type.Optional(Type.Number({ minimum: 0, maximum: 4 })),
@@ -697,9 +744,10 @@ const setEmblem = tool(
       const { texture_dot, texture_alpha, texture_angle, texture_shrink, texture_light, ...rest } = args;
       const renamed = { textureDot: texture_dot, textureAlpha: texture_alpha, textureAngle: texture_angle, textureShrink: texture_shrink, textureLight: texture_light };
       const changes = Object.fromEntries(Object.entries({ ...rest, ...renamed }).filter(([, v]) => v !== undefined));
-      return { ...icon, emblem: { ...emblemOf(icon), ...changes } };
+      // Only what was set: the rest keeps following the style's preset, so switching emblem styles still changes it.
+      return { ...icon, emblem: { ...icon.emblem, ...changes } };
     });
-    return text(`${emblemLine(icon)}${icon.style === "emblem" ? "" : "\nNote: the icon's style is not emblem; set_style to see these."}`);
+    return text(`${emblemLine(icon)}${isEmblem(icon.style) ? "" : "\nNote: the icon's style is not an emblem style; set_style to see these."}`);
   },
 );
 
@@ -792,11 +840,12 @@ const PREAMBLE = `You are anyicon: you design app icons with the user by chattin
 
 How to work:
 - Ask at most one short question when the request is truly ambiguous; otherwise start designing.
+- Style: if the user picked one when starting (get_icon says so), keep it unless they ask for another. Otherwise choose the style that fits the request with set_style before designing. Switch styles whenever the user asks.
 - Read the skill of the icon's style before the first design step (read_skill), and follow its rules.
 - Build marks from straight-edged outlines (set_shape) with measured edge angles. In the dotted style the fill then places the dots and hand edits come after; in the emblem style the outlines are the mark.
 - After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.
 - Name the icon early (rename).
-- Colors: set_colors sets the mark color; paint_dots gives any set of dots its own color (a disc, a ring, a shape, a region). Multicolor marks are fine.
+- Colors: set_colors sets the mark color; color_shape gives a shape its own color in every style (a gold star with purple trails); paint_dots gives any set of dots its own color (a disc, a ring, a region). Multicolor marks are fine in every style.
 - Before telling the user something can't be done, check your tools again. If it truly can't, do the closest thing and say what's missing.
 - Keep replies short: what you changed and what you saw. Don't dump coordinates unless asked.`;
 
@@ -812,6 +861,7 @@ export const iconExtension = defineExtension({
     setStyle,
     setGrid,
     setShape,
+    colorShape,
     removeShape,
     fill,
     addDots,
