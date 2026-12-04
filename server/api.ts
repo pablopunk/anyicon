@@ -104,7 +104,8 @@ export function createApi(deps: Deps) {
       return send(response, 200, { authUrl });
     }
     if (path === "/api/login" && method === "PUT") {
-      await users.finishLogin(user, String((await body(request)).url ?? ""));
+      const merged = await users.finishLogin(user, String((await body(request)).url ?? ""));
+      if (merged) await icons.transfer(`account:${merged.from}`, `account:${merged.to}`);
       analytics?.event(request, "signed in", { page: "/", account: (await users.identify(request)).account?.id });
       return send(response, 200, { ok: true });
     }

@@ -92,6 +92,13 @@ export function createIcons(harness: Harness) {
       }, BACKGROUND);
     },
 
+    /** Hands every icon of one owner to another. */
+    async transfer(from: string, to: string): Promise<void> {
+      await harness.commit(async (tx) => {
+        for (const item of (await tx.doc(LibraryDoc)).items) if (item.owner === from) item.owner = to;
+      }, BACKGROUND);
+    },
+
     async icon(id: number) {
       const state = await harness.snapshot(IconDoc, id as ConversationId, BACKGROUND);
       if (!state) throw new HttpError(404, "No such icon.");

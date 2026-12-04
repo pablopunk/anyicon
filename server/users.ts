@@ -1,7 +1,7 @@
 /**
  * Accounts are ChatGPT accounts. Each browser holds a random session token in an HttpOnly cookie; signing in with
- * ChatGPT binds that session to the account named by OpenAI's token (`sub`), so the same person gets the same account
- * and icons in any browser. An account's sign-in is its own provider (`chatgpt-<account>`), a copy of pi-ai's
+ * ChatGPT binds that session to the ChatGPT user named by the sign-in's ID token, so the same person gets the same
+ * account and icons in any browser. (The access token's `sub` can't name them: it is salted anew on every sign-in.) An account's sign-in is its own provider (`chatgpt-<account>`), a copy of pi-ai's
  * OpenAI provider with only the OAuth method, so the credential store keys accounts apart and a turn runs on the
  * subscription of whoever sent it.
  */
@@ -9,7 +9,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import type { AuthPrompt, Credential, CredentialStore, Provider } from "@earendil-works/pi-ai";
+import type { AuthPrompt, CredentialStore, Provider } from "@earendil-works/pi-ai";
 import type { MutableModels } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { readJson, writeJsonAtomic } from "./harness";
@@ -19,12 +19,15 @@ const COOKIE = "anyicon_session";
 const ACCOUNT = "chatgpt-";
 const SIGNING_IN = "signin-";
 const CALLBACK = "http://127.0.0.1:1455/auth/callback";
+const TOKEN_URL = "https://auth.openai.com/api/accounts/oauth/token";
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 
 export type Account = { id: string; provider: string; email?: string };
 /** A browser: its session, and the account it's signed in to. */
 export type User = { session: string; account: Account | null };
-type Login = { authUrl: string; paste(url: string): void; cancel(): void; done: Promise<void> };
+type Login = { authUrl: string; paste(url: string): void; cancel(): void; done: Promise<void>; merged?: Merge };
+/** A legacy account whose icons now belong to the account the same browser just signed in to. */
+export type Merge = { from: string; to: string };
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
 
@@ -49,16 +52,45 @@ export function chatgptProvider(id: string): Provider {
   };
 }
 
-/** Who the token belongs to. It comes straight from OpenAI's token endpoint over TLS, so its claims are read as is. */
-export function identityOf(credential: Credential | undefined): { subject: string; email?: string } {
-  const access = credential?.type === "oauth" ? credential.access : undefined;
+type Claims = Record<string, unknown>;
+const claimsOf = (jwt: string | undefined): Claims | undefined => {
   try {
-    const claims = JSON.parse(Buffer.from(access!.split(".")[1]!, "base64url").toString("utf8")) as Record<string, unknown>;
-    const profile = claims["https://api.openai.com/profile"] as { email?: string } | undefined;
-    const email = profile?.email ?? (typeof claims.email === "string" ? claims.email : undefined);
-    if (typeof claims.sub === "string" && claims.sub) return { subject: claims.sub, ...(email && { email }) };
-  } catch {}
+    return JSON.parse(Buffer.from(jwt!.split(".")[1]!, "base64url").toString("utf8")) as Claims;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Who signed in, from the sign-in's ID token: the ChatGPT user id, which stays the same across sign-ins and devices.
+ * It comes straight from OpenAI's token endpoint over TLS, so its claims are read as is.
+ */
+export function identityOf(idToken: string | undefined): { subject: string; email?: string } {
+  const claims = claimsOf(idToken) ?? {};
+  const auth = (claims["https://api.openai.com/auth"] ?? {}) as Claims;
+  const profile = (claims["https://api.openai.com/profile"] ?? {}) as Claims;
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  const email = text(claims.email) ?? text(profile.email);
+  const user = text(auth.chatgpt_user_id) ?? text(auth.user_id);
+  if (user) return { subject: `user:${user}`, ...(email && { email }) };
+  if (email && claims.email_verified !== false) return { subject: `email:${email.toLowerCase()}`, email };
   throw new HttpError(502, "ChatGPT signed you in but didn't say who you are, so anyicon can't make an account.");
+}
+
+/**
+ * pi-ai drops the ID token after checking it's there, so it's read off the token response on its way past. Sign-ins run
+ * one at a time (startLogin refuses a second), so the latest code exchange is the one under way.
+ */
+let lastIdToken: string | undefined;
+function watchSignIns() {
+  const fetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const response = await fetch(input, init);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url === TOKEN_URL && String(init?.body).includes("grant_type=authorization_code") && response.ok)
+      lastIdToken = ((await response.clone().json().catch(() => ({}))) as { id_token?: string }).id_token;
+    return response;
+  };
 }
 
 export function createUsers(home: string, models: MutableModels, credentials: CredentialStore) {
@@ -66,6 +98,7 @@ export function createUsers(home: string, models: MutableModels, credentials: Cr
   const sessionsFile = join(home, "sessions.json");
   let sessions: Promise<Record<string, string>> = readJson(sessionsFile, {});
   let deviceId: string | undefined;
+  watchSignIns();
 
   async function installationId() {
     const file = join(home, "device-id");
@@ -78,11 +111,15 @@ export function createUsers(home: string, models: MutableModels, credentials: Cr
     return id;
   }
 
+  const profileOf = (id: string) => readJson<{ email?: string; stable?: boolean }>(join(home, "users", id, "profile.json"), {});
+
   async function accountFor(id: string): Promise<Account> {
-    const dir = join(home, "users", id);
-    const { email } = await readJson<{ email?: string }>(join(dir, "profile.json"), {});
+    const { email } = await profileOf(id);
     return { id, provider: provide(ACCOUNT + id), ...(email && { email }) };
   }
+
+  /** Accounts made before the ID token was read were keyed by a per-sign-in salt: one person, one account per sign-in. */
+  const isLegacy = async (id: string) => !(await profileOf(id)).stable;
 
   async function bind(session: string, account: string | undefined) {
     const next = { ...(await sessions) };
@@ -105,7 +142,8 @@ export function createUsers(home: string, models: MutableModels, credentials: Cr
       }
       const session = hash(token);
       const account = (await sessions)[session];
-      return { session, account: account ? await accountFor(account) : null };
+      // A legacy account reads as signed out, so the person signs in again and it's merged into their real one.
+      return { session, account: account && !(await isLegacy(account)) ? await accountFor(account) : null };
     },
 
     /** Providers for every saved sign-in, so runs that resume after a restart find their credential. */
@@ -162,11 +200,14 @@ export function createUsers(home: string, models: MutableModels, credentials: Cr
           { getDeviceId: () => deviceId!, agentName: "anyicon" },
         );
         const credential = await credentials.read(provider);
-        const { subject, email } = identityOf(credential);
+        const { subject, email } = identityOf(lastIdToken);
+        lastIdToken = undefined;
         const account = hash(`openai:${subject}`);
         await credentials.modify(ACCOUNT + account, async () => credential);
-        await writeJsonAtomic(join(home, "users", account, "profile.json"), { email }, 0o600);
+        await writeJsonAtomic(join(home, "users", account, "profile.json"), { ...(email && { email }), stable: true }, 0o600);
         provide(ACCOUNT + account);
+        const before = (await sessions)[user.session];
+        if (before && before !== account && (await isLegacy(before))) login.merged = { from: before, to: account };
         await bind(user.session, account);
       };
       const login: Login = {
@@ -185,7 +226,7 @@ export function createUsers(home: string, models: MutableModels, credentials: Cr
       return announced;
     },
 
-    async finishLogin(user: User, url: string) {
+    async finishLogin(user: User, url: string): Promise<Merge | undefined> {
       const login = logins.get(user.session);
       if (!login) throw new HttpError(409, "Start the sign-in again.");
       const trimmed = url.trim();
@@ -194,6 +235,7 @@ export function createUsers(home: string, models: MutableModels, credentials: Cr
       await login.done.catch((error: Error) => {
         throw error instanceof HttpError ? error : new HttpError(400, error.message);
       });
+      return login.merged;
     },
 
     /** Signs this browser out. The account's sign-in stays for its other browsers. */
