@@ -86,6 +86,8 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
   const parts: string[] = [];
   const layer = options.layer ?? "all";
   const { tile } = icon;
+  /** The tile's glass rim, drawn over the mark so a mark that reaches the edge still sits inside the tile. */
+  let rim = "";
 
   if (hasTile && layer !== "mark") {
     const outline = tileOutline(shape, tileX, tileSide);
@@ -122,9 +124,7 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
       );
       const rimWidth = round(Math.max(0.8, size ? 100 / size : 0.8) * 1.2, 2);
       const r = rimWidth / 2;
-      parts.push(
-        `<g fill="none" stroke="url(#${id}m)" stroke-width="${rimWidth}">${tileOutline(shape, round(tileX + r, 2), round(tileSide - rimWidth, 2))}</g>`,
-      );
+      rim = `<g fill="none" stroke="url(#${id}m)" stroke-width="${rimWidth}">${tileOutline(shape, round(tileX + r, 2), round(tileSide - rimWidth, 2))}</g>`;
     }
   }
 
@@ -140,8 +140,12 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
     const scale = (100 * markScale) / mark.box;
     const offset = round((100 - 100 * markScale) / 2, 3);
     if (painted.defs) defs.push(painted.defs);
-    parts.push(`<g transform="translate(${offset} ${offset}) scale(${round(scale, 5)})">${painted.body}</g>`);
+    const placed = `<g transform="translate(${offset} ${offset}) scale(${round(scale, 5)})">${painted.body}</g>`;
+    // A mark may run past the tile (a trail streaming off the edge): the tile masks it. The mark layer alone is left
+    // whole, for platforms that mask the layers themselves.
+    parts.push(hasTile && layer !== "mark" ? `<g clip-path="url(#${id}c)">${placed}</g>` : placed);
   }
+  parts.push(rim);
 
   const dimensions = size ? ` width="${size}" height="${size}"` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg"${dimensions} viewBox="0 0 100 100">${defs.length ? `<defs>${defs.join("")}</defs>` : ""}${parts.join("")}</svg>`;
