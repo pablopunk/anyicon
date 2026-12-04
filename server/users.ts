@@ -91,7 +91,9 @@ export function createUsers(home: string, models: MutableModels, credentials: Cr
       if (!token) {
         if (!response) throw new HttpError(401, "Reload the page.");
         token = randomBytes(32).toString("base64url");
-        response.setHeader("set-cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=315360000`);
+        // Behind an HTTPS proxy (the Cloudflare tunnel) the cookie must never travel over plain HTTP.
+        const secure = request.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+        response.setHeader("set-cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=315360000${secure}`);
       }
       const session = hash(token);
       const account = (await sessions)[session];
