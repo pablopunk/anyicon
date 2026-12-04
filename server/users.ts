@@ -1,7 +1,7 @@
 /**
  * Accounts are ChatGPT accounts. Each browser holds a random session token in an HttpOnly cookie; signing in with
- * ChatGPT binds that session to the account named by OpenAI's token (`sub`), so the same person gets the same account,
- * icons and settings in any browser. An account's sign-in is its own provider (`chatgpt-<account>`), a copy of pi-ai's
+ * ChatGPT binds that session to the account named by OpenAI's token (`sub`), so the same person gets the same account
+ * and icons in any browser. An account's sign-in is its own provider (`chatgpt-<account>`), a copy of pi-ai's
  * OpenAI provider with only the OAuth method, so the credential store keys accounts apart and a turn runs on the
  * subscription of whoever sent it.
  */
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import type { AuthPrompt, Credential, CredentialStore, Provider } from "@earendil-works/pi-ai";
 import type { MutableModels } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { readJson, settingsStore, writeJsonAtomic } from "./harness";
+import { readJson, writeJsonAtomic } from "./harness";
 import { HttpError } from "./icons";
 
 const COOKIE = "anyicon_session";
@@ -21,7 +21,7 @@ const SIGNING_IN = "signin-";
 const CALLBACK = "http://127.0.0.1:1455/auth/callback";
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 
-export type Account = { id: string; provider: string; email?: string; settings: ReturnType<typeof settingsStore> };
+export type Account = { id: string; provider: string; email?: string };
 /** A browser: its session, and the account it's signed in to. */
 export type User = { session: string; account: Account | null };
 type Login = { authUrl: string; paste(url: string): void; cancel(): void; done: Promise<void> };
@@ -73,7 +73,7 @@ export function createUsers(home: string, models: MutableModels, credentials: Cr
   async function accountFor(id: string): Promise<Account> {
     const dir = join(home, "users", id);
     const { email } = await readJson<{ email?: string }>(join(dir, "profile.json"), {});
-    return { id, provider: provide(ACCOUNT + id), ...(email && { email }), settings: settingsStore(dir) };
+    return { id, provider: provide(ACCOUNT + id), ...(email && { email }) };
   }
 
   async function bind(session: string, account: string | undefined) {

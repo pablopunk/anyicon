@@ -70,18 +70,7 @@ export class FileCredentialStore implements CredentialStore {
   }
 }
 
-export type Settings = {
-  model?: { provider: string; modelId: string };
-  thinkingLevel?: ThinkingLevel;
-};
-
-export function settingsStore(home: string) {
-  const path = join(home, "settings.json");
-  return {
-    read: () => readJson<Settings>(path, {}),
-    write: (settings: Settings) => writeJsonAtomic(path, settings),
-  };
-}
+export type ModelChoice = { model?: { provider: string; modelId: string }; thinkingLevel?: ThinkingLevel };
 
 /** No ambient keys: models come only from each person's own sign-in (see users.ts). */
 export function createAppModels(credentials: CredentialStore): MutableModels {

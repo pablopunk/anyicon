@@ -2,9 +2,9 @@
 import type { Conversation, ConversationId, Harness } from "@earendil-works/pi-durable";
 import { blankIcon } from "../src/icon/model";
 import { IconDoc, LibraryDoc, type LibraryItem, plain } from "./docs";
-import { BACKGROUND, type Settings } from "./harness";
+import { BACKGROUND, type ModelChoice } from "./harness";
 
-export type Agent = { model: NonNullable<Settings["model"]>; thinkingLevel?: Settings["thinkingLevel"] };
+export type Agent = { model: NonNullable<ModelChoice["model"]>; thinkingLevel?: ModelChoice["thinkingLevel"] };
 
 export class HttpError extends Error {
   constructor(
@@ -71,7 +71,11 @@ export function createIcons(harness: Harness) {
     async send(wanted: Agent, id: number, text: string, requestId: string): Promise<void> {
       const target = await conversation(id);
       const current = await target.agent(BACKGROUND);
-      if (current.model?.provider !== wanted.model.provider || current.model?.modelId !== wanted.model.modelId)
+      if (
+        current.model?.provider !== wanted.model.provider ||
+        current.model?.modelId !== wanted.model.modelId ||
+        current.thinkingLevel !== wanted.thinkingLevel
+      )
         await target.configure(wanted, BACKGROUND);
       await target.submit({ type: "input", content: text, requestId }, BACKGROUND);
     },

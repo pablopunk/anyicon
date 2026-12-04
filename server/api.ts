@@ -8,8 +8,8 @@ import type { WatchHandle } from "@earendil-works/pi-durable";
 import type { WebSocket } from "ws";
 import type { Icon } from "../src/icon/model";
 import { exportZip } from "./export";
-import type { Settings } from "./harness";
 import { type Agent, HttpError, type Icons } from "./icons";
+import { latestSol, THINKING } from "./model-choice";
 import type { User, Users } from "./users";
 
 type Deps = {
@@ -63,29 +63,19 @@ export function createApi(deps: Deps) {
     return withIcons.sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  async function modelList(user: User) {
-    const available = [
-      ...(user.account ? await models.getAvailable(user.account.provider) : []),
-      ...(shared ? await models.getAvailable(shared.provider) : []),
-    ];
-    return available.map((m) => ({
-      provider: m.provider,
-      modelId: m.id,
-      name: m.name,
-      images: m.input.includes("image"),
-      reasoning: m.reasoning,
-    }));
-  }
-
-  const settingsOf = async (user: User) => (user.account ? await user.account.settings.read() : {});
-  const mine = (user: User, provider: string) => provider === shared?.provider || provider === user.account?.provider;
-
+  /** The account's newest Sol at medium thinking; with the shared dev model, that one. */
   async function agentOf(user: User): Promise<{ agent: Agent; owner: string }> {
     const owner = ownerOf(user);
-    const { model = shared, thinkingLevel } = await settingsOf(user);
-    if (!owner || !model) throw new HttpError(409, "Sign in with ChatGPT and choose a model in settings first.");
-    if (!mine(user, model.provider)) throw new HttpError(409, "Choose a model in settings.");
-    return { agent: { model, ...(thinkingLevel && { thinkingLevel }) }, owner };
+    if (!owner) throw new HttpError(409, "Sign in with ChatGPT first.");
+    if (shared && !user.account) return { agent: { model: shared }, owner };
+    const model = latestSol(await models.getAvailable(user.account!.provider));
+    if (!model) throw new HttpError(409, "Your ChatGPT account has no Sol model available.");
+    return { agent: { model: { provider: model.provider, modelId: model.id }, thinkingLevel: THINKING }, owner };
+  }
+
+  async function modelName(user: User) {
+    if (shared && !user.account) return models.getModel(shared.provider, shared.modelId)?.name ?? null;
+    return user.account ? (latestSol(await models.getAvailable(user.account.provider))?.name ?? null) : null;
   }
 
   async function route(user: User, request: IncomingMessage, response: ServerResponse, path: string, method: string) {
@@ -94,21 +84,8 @@ export function createApi(deps: Deps) {
       const { agent, owner } = await agentOf(user);
       return send(response, 200, { id: await icons.create(agent, owner) });
     }
-    if (path === "/api/settings" && method === "GET") {
-      const settings = await settingsOf(user);
-      return send(response, 200, {
-        settings: { ...settings, model: settings.model ?? shared },
-        models: await modelList(user),
-        account: await users.status(user),
-      });
-    }
-    if (path === "/api/settings" && method === "PUT") {
-      const next = (await body(request)) as Settings;
-      if (!user.account) throw new HttpError(409, "Sign in first.");
-      if (next.model && !mine(user, next.model.provider)) throw new HttpError(400, "That model isn't yours to use.");
-      await user.account.settings.write({ ...(await user.account.settings.read()), ...next });
-      return send(response, 200, { ok: true });
-    }
+    if (path === "/api/settings" && method === "GET")
+      return send(response, 200, { account: await users.status(user), model: await modelName(user), thinking: THINKING, shared: !!shared });
     if (path === "/api/login" && method === "POST") return send(response, 200, { authUrl: await users.startLogin(user) });
     if (path === "/api/login" && method === "PUT") {
       await users.finishLogin(user, String((await body(request)).url ?? ""));

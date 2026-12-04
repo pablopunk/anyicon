@@ -30,8 +30,8 @@ function App() {
 
   useEffect(() => openIcon(id), [id]);
   useEffect(() => {
-    if (settings.loaded && !settings.value.model) setShowSettings(true);
-  }, [settings.loaded, settings.value.model]);
+    if (settings.loaded && !settings.ready) setShowSettings(true);
+  }, [settings.loaded, settings.ready]);
 
   const run = (work: () => Promise<unknown>) => () => {
     setError(null);
