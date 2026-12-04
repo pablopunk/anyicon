@@ -168,13 +168,32 @@ function texture(shapes: readonly Shape[], grow: number, pitch: number, share: n
   return dots.join("");
 }
 
+/** A run of shapes painted as one body: consecutive add shapes of the same colors, with every cut. */
+type Run = { shapes: Shape[]; color: string; edge: string };
+
+/** Splits the shapes into runs by color, in drawing order, so a later shape stays on top of an earlier one. */
+function runsOf(shapes: readonly Shape[], color: string, edge: string, accent: string): Run[] {
+  const cuts = shapes.filter((s) => s.op === "cut");
+  const runs: Run[] = [];
+  for (const shape of shapes) {
+    if (shape.op !== "add") continue;
+    const own = shape.color ?? color;
+    // A shape with its own color gets a rim of that color lightened toward the light, unless it names one.
+    const rim = shape.edge ?? (shape.color ? mix(shape.color, accent, 0.5) : edge);
+    const last = runs.at(-1);
+    if (last && last.color === own && last.edge === rim) last.shapes.splice(last.shapes.length - cuts.length, 0, shape);
+    else runs.push({ shapes: [shape, ...cuts], color: own, edge: rim });
+  }
+  return runs;
+}
+
 function renderMark(mark: Mark, paint: MarkPaint, icon: Parameters<Style["renderMark"]>[2]): MarkSvg {
   const { box } = mark;
   const scale = box / icon.box;
-  const shapes = scale === 1 ? icon.shapes : shapesForBox(icon.shapes, icon.box, box, icon.dot);
-  if (!shapes.some((s) => s.op === "add")) return { defs: "", body: "" };
+  const all = scale === 1 ? icon.shapes : shapesForBox(icon.shapes, icon.box, box, icon.dot);
+  if (!all.some((s) => s.op === "add")) return { defs: "", body: "" };
   const settings = emblemOf(icon);
-  const { color, accent } = paint;
+  const { accent } = paint;
   // The tile uses the bare id for its own defs.
   const id = `${paint.id}e`;
   /** Real pixels per mark unit, when the size is known. */
@@ -185,19 +204,64 @@ function renderMark(mark: Mark, paint: MarkPaint, icon: Parameters<Style["render
   const grow = radius + rim;
   const defs: string[] = [];
   const body: string[] = [];
+  const whole = (level: number, fill: string) => silhouette(all, grow, level, fill, `${id}w`, box, defs);
+  const blur = (name: string, deviation: number) =>
+    defs.push(
+      `<filter id="${id}${name}" filterUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}"><feGaussianBlur stdDeviation="${round(deviation)}"/></filter>`,
+    );
+
+  // One color for the whole mark (templates, monochrome layers): the plain silhouette.
+  if (paint.uniform) {
+    const silhouetteOnly = whole(0, paint.color); // pushes its defs first
+    return { defs: defs.join(""), body: silhouetteOnly };
+  }
+  const runs = runsOf(all, paint.color, settings.edge, accent);
+
+  if (paint.finish !== "flat") {
+    // Under every body: one glow and one shadow for the whole mark.
+    if (paint.finish === "glow") {
+      blur("h", box / 14);
+      body.push(`<g filter="url(#${id}h)" opacity=".7">${runs.map((run, i) => silhouette(run.shapes, grow, 0, run.edge, `${id}h${i}`, box, defs)).join("")}</g>`);
+    }
+    if (settings.shadow > 0) {
+      blur("s", box * 0.035);
+      body.push(
+        `<g filter="url(#${id}s)" opacity="${round(settings.shadow)}" transform="translate(${round(box * 0.01)} ${round(box * 0.035)})">${whole(0, "#000")}</g>`,
+      );
+    }
+  }
+  runs.forEach((run, i) =>
+    body.push(paintBody(run, { id: `${id}${i}`, box, scale, perUnit, radius, rim, grow, accent, settings, finish: paint.finish, defs })),
+  );
+  return { defs: defs.join(""), body: body.join("") };
+}
+
+type BodyContext = {
+  id: string;
+  box: number;
+  scale: number;
+  perUnit: number;
+  radius: number;
+  rim: number;
+  grow: number;
+  accent: string;
+  settings: ReturnType<typeof emblemOf>;
+  finish: MarkPaint["finish"];
+  defs: string[];
+};
+
+/** One run's body, from the rim in: rim, body, shading, texture, sheen. */
+function paintBody(run: Run, context: BodyContext): string {
+  const { id, box, scale, perUnit, radius, rim, grow, accent, finish, defs } = context;
+  const { shapes, color } = run;
+  const settings = { ...context.settings, edge: run.edge };
+  const body: string[] = [];
   const at = (level: number, fill: string) => silhouette(shapes, grow, level, fill, id, box, defs);
   /** A mask of the silhouette at `level`. Not a clipPath: clip paths ignore strokes, and the strokes round the shape. */
   const inside = (name: string, level: number) => {
     defs.push(`<mask id="${id}${name}" maskUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}">${at(level, "#fff")}</mask>`);
     return `mask="url(#${id}${name})"`;
   };
-
-  if (paint.uniform || paint.finish === "flat") {
-    if (paint.uniform) body.push(at(0, color));
-    else body.push(at(0, settings.edge), at(rim, color));
-    return { defs: defs.join(""), body: body.join("") };
-  }
-
   const blur = (name: string, deviation: number) =>
     defs.push(
       `<filter id="${id}${name}" filterUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}"><feGaussianBlur stdDeviation="${round(deviation)}"/></filter>`,
@@ -209,16 +273,7 @@ function renderMark(mark: Mark, paint: MarkPaint, icon: Parameters<Style["render
         .join("")}</linearGradient>`,
     );
 
-  if (paint.finish === "glow") {
-    blur("h", box / 14);
-    body.push(`<g filter="url(#${id}h)" opacity=".7">${at(0, settings.edge)}</g>`);
-  }
-  if (settings.shadow > 0) {
-    blur("s", box * 0.035);
-    body.push(
-      `<g filter="url(#${id}s)" opacity="${round(settings.shadow)}" transform="translate(${round(box * 0.01)} ${round(box * 0.035)})">${at(0, "#000")}</g>`,
-    );
-  }
+  if (finish === "flat") return at(0, settings.edge) + at(rim, color);
 
   // Rim: lit by which way each part of it faces. Cream where it faces the light, the edge color across, a deeper
   // copper facing away; softened so the color turns smoothly around the corners.
@@ -286,13 +341,13 @@ function renderMark(mark: Mark, paint: MarkPaint, icon: Parameters<Style["render
     );
   }
 
-  if (paint.finish === "glass") {
+  if (finish === "glass") {
     defs.push(
       `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${box}"><stop stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`,
     );
     body.push(at(rim, `url(#${id}g)`));
   }
-  return { defs: defs.join(""), body: body.join("") };
+  return body.join("");
 }
 
 const family = { skill: "emblem-icons", finishes: ["gradient", "glass", "glow", "flat"] as const, renderMark };

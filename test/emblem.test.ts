@@ -89,6 +89,27 @@ describe("the emblem style", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("draws each shape color as its own body, ids still unique", () => {
+    const icon = bolt();
+    icon.style = "solid-emblem";
+    icon.shapes = [
+      { id: "trail", op: "add", color: "#6B3FA0", corners: [{ x: 2, y: 14 }, { x: 16, y: 14 }, { x: 16, y: 18 }, { x: 2, y: 18 }] },
+      { id: "star", op: "add", color: "#E8B23A", corners: [{ x: 18, y: 8 }, { x: 28, y: 16 }, { x: 18, y: 24 }] },
+    ];
+    const svg = iconSvg(icon, { size: 128, shape: "none" });
+    expect(svg).toContain("#6B3FA0");
+    expect(svg).toContain("#E8B23A");
+    const ids = [...iconSvg(icon, { size: 128 }).matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    // The purple trail on the left is purple-ish (blue over green), the gold star on the right warm (red over blue).
+    const { data } = svgPixels(svg, 128);
+    const px = (x: number, y: number) => [...data.slice((y * 128 + x) * 4, (y * 128 + x) * 4 + 3)];
+    const [r1, g1, b1] = px(28, 64);
+    const [r2, , b2] = px(88, 64);
+    expect(b1! > g1!).toBe(true);
+    expect(r2! > b2!).toBe(true);
+  });
+
   it("previews without errors", () => {
     expect(renderPreviews(bolt(), ["menubar", "tile", "construction"])).toHaveLength(3);
   });

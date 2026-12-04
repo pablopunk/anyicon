@@ -97,3 +97,16 @@ describe("curves in outlines", () => {
     expect(top).toBeCloseTo(5, 0);
   });
 });
+
+describe("shape colors", () => {
+  it("color the dots inside a shape, last shape on top", async () => {
+    const { fillShapes, shapeColors } = await import("../src/icon/geometry");
+    const square = (x: number, color?: string) => ({ id: `s${x}`, op: "add" as const, corners: [{ x, y: 4 }, { x: x + 12, y: 4 }, { x: x + 12, y: 28 }, { x, y: 28 }], ...(color && { color }) });
+    const mark = { grid: { pitch: 3, slant: 0, x: 2.5, y: 2.5 }, dot: 2 };
+    const dots = fillShapes(mark, [square(4), square(16, "#ff0000")]);
+    expect(dots.filter((d) => d.x < 15).every((d) => !d.color)).toBe(true);
+    expect(dots.filter((d) => d.x > 17).every((d) => d.color === "#ff0000")).toBe(true);
+    const back = shapeColors(dots, [square(4), square(16)], "s16");
+    expect(back.some((d) => d.color)).toBe(false);
+  });
+});

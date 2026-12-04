@@ -66,6 +66,12 @@ Three colors carry it, all warm or all cool together:
 - `colors.accent`: the light: the rim's top-left highlight, the texture, the tile's corner dots and tile rim (pale gold
   `#FFE7B0`).
 
+Shapes can have their own colors: `color_shape` (or `color` on `set_shape`) gives a shape its own body color, and its
+rim follows (that color lightened toward the accent) unless you give it its own `edge`. Each color is drawn as its
+own lit body, later shapes over earlier ones, under one shared drop shadow: a gold star over purple trails, a red
+cap on a white bottle. Draw the shape that should sit on top last. Keep the colors in one light: the accent lights
+them all, so pick body colors of similar depth and let one carry the mark.
+
 A dark tile (`from`/`to` two dark tones of the same hue, `glow` slightly lighter) makes the rim glow. The tile's
 `corner_dots` echo the texture: keep them on.
 

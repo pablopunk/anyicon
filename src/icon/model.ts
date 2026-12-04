@@ -5,8 +5,11 @@ export type Point = { x: number; y: number };
 export type Dot = { x: number; y: number; r: number; color?: string };
 /** Rows are `pitch` apart starting at `y`; each row starts `slant` further right than the one above. */
 export type Grid = { pitch: number; slant: number; x: number; y: number };
-/** A straight-edged outline. `cut` shapes punch holes in the `add` shapes. */
-export type Shape = { id: string; op: "add" | "cut"; corners: Point[] };
+/**
+ * An outline. `cut` shapes punch holes in the `add` shapes. An add shape may have its own `color` (#hex), and in the
+ * emblem styles its own rim `edge`; without them it takes the mark's.
+ */
+export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; color?: string; edge?: string };
 
 /** A mark: dots in a `box`-unit square. `dot` is the full dot diameter. */
 export type Mark = { box: number; grid: Grid; dot: number; dots: Dot[] };

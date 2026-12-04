@@ -202,7 +202,28 @@ export function fillShapes(mark: Pick<Mark, "grid" | "dot">, shapes: readonly Sh
     for (const [left, right] of rowSpans(shapes, y))
       dots.push(...fillSpan(left, right, y, mark.grid.pitch, mark.dot));
   }
-  return dots.map(({ x, y, r }) => ({ x: round(x), y: round(y), r: round(r) }));
+  return shapeColors(
+    dots.map(({ x, y, r }) => ({ x: round(x), y: round(y), r: round(r) })),
+    shapes,
+  );
+}
+
+/** Whether a point is inside an outline (on a row through it). */
+export const insideShape = (shape: Shape, { x, y }: Point) => insideSpans(shape.corners, y).some(([l, r]) => x >= l - 1e-6 && x <= r + 1e-6);
+
+/**
+ * Dots inside a colored add shape take its color; the last shape drawn wins where they overlap. With `only`, only dots
+ * inside that shape change (and lose a color it no longer has). Other dots keep theirs.
+ */
+export function shapeColors(dots: readonly Dot[], shapes: readonly Shape[], only?: string): Dot[] {
+  const adds = shapes.filter((s) => s.op === "add");
+  if (!only && !adds.some((s) => s.color)) return [...dots];
+  return dots.map((dot) => {
+    const top = adds.findLast((s) => insideShape(s, dot));
+    if (!top || (only !== undefined && top.id !== only) || (!only && !top.color)) return dot;
+    const { color: _, ...plain } = dot;
+    return top.color ? { ...plain, color: top.color } : plain;
+  });
 }
 
 export function snapToGrid(grid: Grid, { x, y }: Point): Point {
