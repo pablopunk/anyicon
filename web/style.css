@@ -178,6 +178,15 @@ button, select, input, textarea { font: inherit; color: inherit; }
   border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);
 }
 .msg.pending { opacity: .6; }
+.msg.assistant { white-space: normal; }
+.markdown > * { margin: 0; }
+.markdown > * + * { margin-top: var(--s3); }
+.markdown ul, .markdown ol { padding-left: var(--s5); }
+.markdown li + li { margin-top: var(--s1); }
+.markdown h4 { font-size: 14px; font-weight: 600; }
+.markdown code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px var(--s1); border-radius: 4px; background: var(--well); border: 1px solid var(--line); }
+.markdown a { color: var(--accent); }
+.markdown .writing { white-space: pre-wrap; }
 .msg.streaming { color: var(--muted); }
 .branch { display: flex; width: fit-content; margin-top: var(--s1); margin-left: calc(-1 * var(--s2)); opacity: 0; }
 .msg.assistant:hover .branch, .branch:focus-visible { opacity: 1; }

@@ -1,6 +1,7 @@
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api, type LiveState } from "./live";
+import { Markdown } from "./markdown";
 
 type Part = { type: string; text?: string; thinking?: string; name?: string; arguments?: Record<string, unknown>; data?: string; mimeType?: string };
 type Message = { role: string; content: string | Part[]; toolName?: string; isError?: boolean; stopReason?: string; errorMessage?: string };
@@ -99,7 +100,7 @@ function Entry({ entry, onBranch, last }: { entry: EntryRecord; onBranch: (entry
         )}
         {text && (
           <div className="msg assistant">
-            {text}
+            <Markdown text={text} />
             {!last && (
               <button type="button" className="btn ghost small branch" onClick={() => onBranch(Number(entry.id))} title="Start a variant of the icon from this point">
                 Variant from here
@@ -213,7 +214,13 @@ export function Chat({ id, title, live, onBranch }: ChatProps) {
         ))}
         {busy && (
           <div className="msg assistant streaming">
-            {streamingText || (running.length ? `${TOOL_LABELS[running[0]!.name] ?? running[0]!.name}…` : "Thinking…")}
+            {streamingText ? (
+              <Markdown text={streamingText} streaming />
+            ) : running.length ? (
+              `${TOOL_LABELS[running[0]!.name] ?? running[0]!.name}…`
+            ) : (
+              "Thinking…"
+            )}
             {liveDoc?.generation?.retry && <div className="muted">Retrying: {liveDoc.generation.retry.error}</div>}
           </div>
         )}
