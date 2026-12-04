@@ -39,22 +39,34 @@ function RailButton({ label, onClick, children }: { label: string; onClick: () =
   );
 }
 
-function Rail({ live, id, onCreate, onVariant, onDelete, onSettings }: {
+function Rail({ live, id, onVariant, onDelete, onSettings }: {
   live: LiveState;
   id: number | null;
-  onCreate: () => void;
   onVariant: (id: number) => void;
   onDelete: (id: number) => void;
   onSettings: () => void;
 }) {
   return (
     <nav aria-label="Icons" className="flex w-[4.25rem] shrink-0 flex-col items-center gap-2 border-r bg-background py-3">
-      <a href="#" className="mb-1 grid size-10 place-items-center" title="anyicon">
-        <img src="/favicon.svg" alt="anyicon" className="size-8" />
-      </a>
-      <RailButton label="New icon" onClick={onCreate}>
-        <PlusIcon className="size-5" />
-      </RailButton>
+      <div className="relative flex w-full justify-center">
+        {id === null && <span aria-hidden="true" className="absolute top-1/2 left-0 h-6 w-1 -translate-y-1/2 rounded-r-full bg-primary" />}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <a
+              href="#"
+              aria-label="New icon"
+              aria-current={id === null}
+              className={cn(
+                "grid size-11 place-items-center rounded-[0.9rem] border border-dashed text-muted-foreground transition-all hover:scale-105 hover:border-primary/50 hover:text-primary",
+                id === null && "border-solid border-primary/40 bg-primary/10 text-primary",
+              )}
+            >
+              <PlusIcon className="size-5" />
+            </a>
+          </TooltipTrigger>
+          <TooltipContent side="right">New icon</TooltipContent>
+        </Tooltip>
+      </div>
       <div className="my-1 h-px w-6 bg-border" />
       <ul className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto py-1">
         {live.library?.map((item) => (
@@ -180,7 +192,7 @@ function App() {
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-full overflow-hidden">
-        <Rail live={live} id={id} onCreate={() => start()} onVariant={(of) => variant(of)} onDelete={remove} onSettings={() => setShowSettings(true)} />
+        <Rail live={live} id={id} onVariant={(of) => variant(of)} onDelete={remove} onSettings={() => setShowSettings(true)} />
         {id === null || !open ? (
           <Welcome connecting={live.library === null} onStart={start} />
         ) : (
