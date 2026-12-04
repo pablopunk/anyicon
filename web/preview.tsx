@@ -38,6 +38,32 @@ function MenuBar({ icon, tone }: { icon: Icon; tone: "light" | "dark" }) {
   );
 }
 
+/** The icon at the sizes it ships in, and in both menu bars. */
+function Samples({ icon, sizes }: { icon: Icon; sizes: number[] }) {
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <Caption>App icon</Caption>
+        <div className="flex items-end gap-4 max-md:gap-3">
+          {sizes.map((size) => (
+            <figure key={size} className="flex flex-col items-center gap-1.5">
+              <IconImage icon={icon} size={size} />
+              <figcaption className="font-mono text-[0.625rem] text-muted-foreground">{size}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Caption>Menu bar</Caption>
+        <div className="flex flex-col gap-1.5">
+          <MenuBar icon={icon} tone="light" />
+          <MenuBar icon={icon} tone="dark" />
+        </div>
+      </div>
+    </>
+  );
+}
+
 const Caption = ({ children }: { children: string }) => <span className="text-[0.6875rem] text-muted-foreground uppercase tracking-wider">{children}</span>;
 
 export function Preview({ live, id, title, busy, onRestore }: {
@@ -116,8 +142,11 @@ export function Preview({ live, id, title, busy, onRestore }: {
   // A new key per change replays the reveal, so every edit lands visibly.
   const version = icon ? JSON.stringify(icon).length + icon.dots.length * 7919 : 0;
   return (
-    <section aria-label="Preview" className="stage-surface relative flex min-w-0 flex-1 flex-col overflow-hidden">
-      <header className="flex items-center justify-between gap-3 px-6 pt-5">
+    <section
+      aria-label="Preview"
+      className="stage-surface relative flex min-w-0 flex-1 flex-col overflow-hidden max-md:order-first max-md:flex-none"
+    >
+      <header className="flex items-center justify-between gap-3 px-6 pt-5 max-md:px-4 max-md:pt-3">
         <div className="min-w-0">
           <Caption>Preview</Caption>
           <h2 className="truncate font-medium text-sm">{historical ? icon?.name ?? "Saved version" : title}</h2>
@@ -135,7 +164,7 @@ export function Preview({ live, id, title, busy, onRestore }: {
         )}
       </header>
 
-      <div className="flex min-h-0 flex-1 items-center justify-center p-8">
+      <div className="flex min-h-0 flex-1 items-center justify-center p-8 max-md:p-4 max-md:group-has-[textarea:focus]/split:py-2">
         {previewError ? (
           <div className="space-y-2 text-center">
             <p role="alert" className="text-sm text-destructive">{previewError}</p>
@@ -144,24 +173,35 @@ export function Preview({ live, id, title, busy, onRestore }: {
         ) : historical && !preview ? (
           <p role="status" className="text-sm text-muted-foreground">Loading version…</p>
         ) : empty ? (
-          <div className="flex flex-col items-center gap-4 text-center">
-            <div className={cn("grid size-40 grid-cols-6 place-items-center gap-0 rounded-[2.4rem] border border-dashed bg-card/40 p-6", !historical && busy && "animate-pulse")}>
+          <div className="flex flex-col items-center gap-4 text-center max-md:gap-2">
+            <div
+              className={cn(
+                "grid size-40 grid-cols-6 place-items-center gap-0 rounded-[2.4rem] border border-dashed bg-card/40 p-6 max-md:size-28 max-md:rounded-[1.7rem] max-md:p-4 max-md:group-has-[textarea:focus]/split:size-16 max-md:group-has-[textarea:focus]/split:rounded-2xl max-md:group-has-[textarea:focus]/split:p-2",
+                !historical && busy && "animate-pulse",
+              )}
+            >
               {Array.from({ length: 36 }, (_, i) => (
                 <span key={i} className="size-2 rounded-full bg-muted-foreground/20" />
               ))}
             </div>
-            <p className="text-muted-foreground text-sm">{historical ? "This version has no icon artwork." : busy ? "Placing the first dots…" : "Your icon appears here."}</p>
+            <p className="text-muted-foreground text-sm max-md:group-has-[textarea:focus]/split:hidden">{historical ? "This version has no icon artwork." : busy ? "Placing the first dots…" : "Your icon appears here."}</p>
           </div>
         ) : (
-          <div key={`${entryId ?? "live"}-${version}`} className="animate-reveal drop-shadow-[0_30px_50px_var(--glow)]">
-            <IconImage icon={icon} size={256} />
+          // Phones: the samples sit beside the icon instead of in a footer, so the chat keeps most of the screen.
+          <div className="flex items-center gap-6 max-[359px]:gap-4">
+            <div key={`${entryId ?? "live"}-${version}`} className="animate-reveal drop-shadow-[0_30px_50px_var(--glow)]">
+              <IconImage icon={icon} size={256} className="max-md:size-32! max-[359px]:size-24! max-md:group-has-[textarea:focus]/split:size-16!" />
+            </div>
+            <div className="flex flex-col gap-3 md:hidden max-md:group-has-[textarea:focus]/split:hidden">
+              <Samples icon={icon} sizes={[32, 16]} />
+            </div>
           </div>
         )}
       </div>
 
       <nav
         aria-label="Icon version history"
-        className={cn("mb-4 flex shrink-0 items-center justify-center gap-3", history.length === 0 && "invisible")}
+        className={cn("mb-4 flex shrink-0 items-center justify-center gap-3 max-md:mb-2 max-md:group-has-[textarea:focus]/split:hidden", history.length === 0 && "invisible max-md:hidden")}
       >
         <Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label="Older version" disabled={position >= history.length || restoring} onClick={() => select(position + 1)}>
           <ChevronLeftIcon />
@@ -182,25 +222,8 @@ export function Preview({ live, id, title, busy, onRestore }: {
       {restoreError && <p role="alert" className="mb-4 text-center text-sm text-destructive">{restoreError}</p>}
 
       {!empty && (
-        <footer className="mx-auto mb-6 flex w-fit max-w-[calc(100%-3rem)] flex-wrap items-end justify-center gap-x-10 gap-y-4 rounded-2xl border bg-card/70 px-6 py-4 backdrop-blur-xl">
-          <div className="flex flex-col gap-2">
-            <Caption>App icon</Caption>
-            <div className="flex items-end gap-4">
-              {[64, 32, 16].map((size) => (
-                <figure key={size} className="flex flex-col items-center gap-1.5">
-                  <IconImage icon={icon} size={size} />
-                  <figcaption className="font-mono text-[0.625rem] text-muted-foreground">{size}</figcaption>
-                </figure>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Caption>Menu bar</Caption>
-            <div className="flex flex-col gap-1.5">
-              <MenuBar icon={icon} tone="light" />
-              <MenuBar icon={icon} tone="dark" />
-            </div>
-          </div>
+        <footer className="mx-auto mb-6 flex w-fit max-w-[calc(100%-3rem)] flex-wrap items-end justify-center gap-x-10 gap-y-4 rounded-2xl border bg-card/70 px-6 py-4 backdrop-blur-xl max-md:hidden">
+          <Samples icon={icon} sizes={[64, 32, 16]} />
         </footer>
       )}
     </section>

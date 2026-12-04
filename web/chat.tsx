@@ -227,7 +227,8 @@ export function Composer({
   onStop,
   busy = false,
   placeholder,
-  autoFocus = true,
+  // Phones: focusing would raise the keyboard and fold the preview before anything is asked.
+  autoFocus = !matchMedia("(pointer: coarse)").matches,
   draft,
   setDraft,
   accessory,
@@ -265,7 +266,7 @@ export function Composer({
         placeholder={placeholder}
         autoFocus={autoFocus}
         rows={1}
-        className="max-h-48 min-h-12 resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[0.9375rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
+        className="max-h-48 min-h-12 resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[0.9375rem] max-md:max-h-32 max-md:text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
       />
       <div className="flex items-center justify-between gap-2 px-3 pb-3">
         {accessory ?? (
@@ -330,11 +331,14 @@ export function Chat({ id, live, onBranch }: ChatProps) {
   const empty = entries.length === 0 && pending.length === 0;
 
   return (
-    <section aria-label="Chat" className="flex w-[26rem] min-w-[22rem] shrink-0 flex-col border-r bg-background xl:w-[30rem]">
+    <section
+      aria-label="Chat"
+      className="flex w-[26rem] min-w-[22rem] shrink-0 flex-col border-r bg-background xl:w-[30rem] max-md:min-h-0 max-md:w-full max-md:min-w-0 max-md:flex-1 max-md:border-t max-md:border-r-0"
+    >
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">
         <MessageScroller className="flex-1">
           <MessageScrollerViewport className="scroll-fade-b">
-            <MessageScrollerContent className="mx-auto w-full max-w-2xl gap-6 px-5 pt-6 pb-10">
+            <MessageScrollerContent className="mx-auto w-full max-w-2xl gap-6 px-5 pt-6 pb-10 max-md:px-4 max-md:pt-4 max-md:pb-6">
               {empty && (
                 <div className="flex flex-1 flex-col justify-end gap-4 pb-2">
                   <div>
@@ -390,7 +394,7 @@ export function Chat({ id, live, onBranch }: ChatProps) {
           <MessageScrollerButton className="bottom-3" />
         </MessageScroller>
       </MessageScrollerProvider>
-      <div className="px-4 pb-4">
+      <div className="px-4 pb-4 max-md:px-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <Composer
           draft={draft}
           setDraft={setDraft}
