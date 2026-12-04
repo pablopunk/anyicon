@@ -1,0 +1,124 @@
+# anyicon — plan
+
+Make app icons by chatting with an AI. The page is a chat, a live preview and an export button. The AI holds
+every control through tools.
+
+## Decisions
+
+- **One conversation = one icon.** The sidebar lists conversations as icon thumbnails: that is the library.
+  Opening one continues its chat with the icon loaded. Forking a conversation makes a variant of the icon.
+- **Everything is local.** One Node process on `localhost` holds the agent and a SQLite file under
+  `~/.anyicon` (override with `ANYICON_HOME`). No accounts, no server-side storage beyond that folder.
+- **Pi Durable is the harness** (`@earendil-works/pi-durable` 1.3.0), hosted the way tau's `packages/core`
+  does it: one `openAgentHarness()` that is the only place a Harness opens, a registry of extensions, app
+  state in `defineDoc` documents committed with the transcript, `conversation.watch()` ops pushed to the
+  browser over one WebSocket and applied there with `applyImmutable`. Crash recovery is `harness.resume()`.
+- **No hardcoded models.** `builtinModels()` from pi-ai lists every provider; the settings dialog lists
+  `models.getAvailable()` (providers with a key in the environment or pasted into the dialog) and stores the
+  choice in `~/.anyicon/settings.json`. Keys pasted in the UI go to `~/.anyicon/credentials.json` (0600).
+- **One geometry, every output.** The icon is a JSON document. A pure TypeScript module (`src/icon`) turns it
+  into SVG; the server rasterizes that SVG with resvg. The browser preview, the model's previews and every
+  exported file come from the same function, so nothing drifts. Vector first, raster from it.
+
+## Architecture
+
+```
+src/icon/        pure, shared by server and browser
+  model.ts       Icon document type, defaults, validation
+  geometry.ts    outlines (corners, edge angles), crossings, row fill, lines, mirror, fit
+  render.ts      iconSvg(icon, target) → SVG string: mark / small mark / tile / template
+  styles/        style registry; each style renders the mark and brings its own skill
+    dotted.ts
+server/
+  main.ts        http + ws server, serves the built web app
+  harness.ts     openAgentHarness(), models, settings, credentials (tau's open.ts pattern)
+  docs.ts        IconDoc (conversation, rewindable, fork asOf) + LibraryDoc (session)
+  tools/*.ts     the AI's toolset (one extension)
+  skills.ts      read_skill tool + skills prompt section
+  raster.ts      SVG → PNG (resvg), PNG compose/upscale, contact sheets for the model
+  export.ts      the export matrix → zip (fflate), .icns/.ico encoders
+  api.ts         REST + live socket
+web/             React + Vite: sidebar library, chat, preview, export, settings dialog
+skills/          markdown skills the model reads on demand
+```
+
+### Conversation lifecycle
+- `POST /api/icons` creates an ownerless conversation; `init` writes the IconDoc and a LibraryDoc entry in the
+  same commit (tau's `conversation-start.ts` pattern).
+- Messages go in with `submit({ type: "input", requestId })` so a retry never sends twice.
+- Variant: `conversation.fork(entryId)`; IconDoc is `fork: "asOf"`, so a fork made from an older message
+  starts with the icon as it was there.
+- The browser watches the open conversation (`watch()` ops) and the library (`watchDoc(LibraryDoc)`), and the
+  open icon (`watchDoc(IconDoc)`).
+
+## Icon document
+
+```ts
+{
+  name, style: "dotted", box: 32,                    // design units = physical px of 16 pt @2x
+  grid: { pitch, slant, x, y }, dot,                 // dot = full dot diameter
+  shapes: [{ id, op: "add" | "cut", corners: [{x,y}] }],
+  dots: [{ x, y, r }],                               // the mark, what is drawn
+  small?: { box, grid, dot, dots },                  // simplified mark for small sizes
+  colors: { mark, accent, template },
+  finish: "flat" | "gradient" | "glass" | "glow" | "fade" | "halftone",
+  tile: { shape, background, glow, rim, cornerDots, scale },
+  angles: [number],                                  // remembered edge angles for snapping lines
+  past: [...]                                        // bounded undo stack
+}
+```
+
+Styles plug in through `src/icon/styles`: a style has an id, defaults, a mark renderer and a skill file.
+"dotted" is the first one.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `get_icon` | The icon as JSON-ish text: grid, shapes, dot count, rows, smallest dot (in px at 16/32), smallest gap, bounds, an ASCII map of dots with indices |
+| `set_grid` | box, pitch, slant (or `slant_angle`, the left edge angle), origin, dot size; `reflow` moves dots with the grid |
+| `set_outline` | define/replace a shape from corners, edge steps (`{angle,length}`, `{angle,x}`, `{angle,y}`), ellipse or regular polygon; `op` add/cut |
+| `remove_shape` | drop a shape |
+| `fill` | fill the shapes row by row, edge to edge (rule 2), replacing the dots |
+| `add_dots` / `remove_dots` / `move_dots` | hand edits by coordinates or indices, with optional snap |
+| `add_line` | a row of dots from a point at a given angle and length, snapped to known angles and grid rows |
+| `mirror` | mirror dots and shapes left/right or top/bottom, flip or symmetric copy |
+| `center` | center the mark, optionally fit it to a share of the box |
+| `trace_artwork` | turn any SVG artwork into grid dots by alpha coverage (`dotsFromArtwork`) |
+| `make_small` | the simplified mark: same outline and angles in a smaller box (fewer, larger dots) |
+| `set_colors` | mark, accent and template colors |
+| `set_finish` | style finish (flat, gradient, glass, glow, fade, halftone) and style options |
+| `set_tile` | background tile: shape, colors/gradient, glow, rim, corner dot field, mark scale |
+| `rename` | icon name (also the library title) |
+| `undo` | step back |
+| `preview` | PNGs the model sees: sizes at 1x and 2x (true pixels, upscaled without smoothing), menu bar light/dark, palette rows, app tile at 1024/128/32/16 |
+| `export` | build the zip; returns its link |
+| `read_skill` | load a skill's full text |
+
+## Skills
+
+- `dotted-icons`: the design rules learned on Nevermind's dotted bolt (outlines, row fill, slant, real pixel
+  grid, small mark, dots only, menu bar, app icon) with the bolt as a worked example.
+- `platform-icons`: per-platform requirements: macOS, Windows, iOS, Android adaptive, PWA/maskable, favicon,
+  menu bar/tray templates.
+- `app-tile`: how to build the tile behind the mark (glass look, corner dots, small-size behavior).
+
+## Storage
+
+`~/.anyicon/`: `anyicon.sqlite` (Pi Durable: transcripts, IconDoc, LibraryDoc), `settings.json`,
+`credentials.json`, `exports/` (built zips, cache only).
+
+## Export matrix (one zip)
+
+| Folder | Files |
+| --- | --- |
+| `macos/` | `AppIcon.icns` (16, 32, 64, 128, 256, 512, 1024 incl. @2x), `AppIcon.iconset/` PNGs |
+| `windows/` | `app.ico` (16, 24, 32, 48, 64, 256), PNGs |
+| `ios/AppIcon.appiconset/` | 1024 single-size + legacy sizes, opaque square, `Contents.json` |
+| `android/` | `mipmap-*/ic_launcher.png` + `ic_launcher_round.png`, adaptive `ic_launcher_foreground.png` / `_background.png` / `_monochrome.png` at 108 dp densities, `mipmap-anydpi-v26/ic_launcher.xml`, `playstore-512.png` |
+| `web/` | `favicon.ico` (16, 32, 48), `favicon.svg`, `favicon-16/32.png`, `apple-touch-icon.png`, `icon-192/512.png`, `maskable-192/512.png`, `manifest.webmanifest` |
+| `menubar/` | macOS template `IconTemplate.png` / `@2x` (black), white, colored at 16 pt and 18 pt @1x/@2x; Windows tray `.ico`; Linux tray 22/24 PNG |
+| `source/` | `mark.svg`, `mark-small.svg`, `tile.svg`, `icon.json` |
+
+## Not now
+Accounts, sync, remote nodes, more styles than "dotted", image uploads into chat.
