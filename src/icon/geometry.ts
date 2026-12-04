@@ -153,18 +153,25 @@ export function rowSpans(shapes: readonly Shape[], y: number): Span[] {
 export const MIN_DOT_SHARE = 0.36;
 
 /**
- * Runs dots from edge to edge, so both edges stay straight. count = round((width+gap)/pitch), size =
- * min(dot, (width+gap)/count − gap); the first and last dot touch the edges. A tight row shrinks all its dots.
+ * Runs dots from edge to edge, so both edges stay straight. Of the two counts that fit (floor and ceil of
+ * (width+gap)/pitch) it takes the one whose spacing is closest to the pitch, so a row never opens a hole.
+ * size = min(dot, (width+gap)/count − gap): a tight row shrinks its dots and keeps the gap.
  */
 export function fillSpan(left: number, right: number, y: number, pitch: number, dot: number): Dot[] {
   const width = right - left;
   const gap = pitch - dot;
-  const count = Math.max(1, Math.round((width + gap) / pitch));
-  const size = Math.min(dot, (width + gap) / count - gap);
-  if (size < dot * MIN_DOT_SHARE) return [];
-  const step = count > 1 ? (width - size) / (count - 1) : 0;
-  const first = left + (count > 1 ? size : width) / 2;
-  return Array.from({ length: count }, (_, index) => ({ x: first + index * step, y, r: size / 2 }));
+  const layout = (count: number) => {
+    const size = Math.min(dot, (width + gap) / count - gap);
+    // A lone dot's "step" is the pitch plus the room it leaves empty.
+    const step = count > 1 ? (width - size) / (count - 1) : pitch + width - size;
+    return { count, size, step };
+  };
+  const fits = Math.max(1, (width + gap) / pitch);
+  const [few, many] = [layout(Math.floor(fits)), layout(Math.ceil(fits))];
+  const best = many.size >= dot * MIN_DOT_SHARE && Math.abs(many.step - pitch) < Math.abs(few.step - pitch) ? many : few;
+  if (best.size < dot * MIN_DOT_SHARE) return [];
+  const first = left + (best.count > 1 ? best.size : width) / 2;
+  return Array.from({ length: best.count }, (_, index) => ({ x: first + index * best.step, y, r: best.size / 2 }));
 }
 
 export function rowsOf(grid: Grid, top: number, bottom: number): number[] {

@@ -20,8 +20,9 @@ Angles: 0 points right, 90 up, 180 left, 270 down. An edge falling down-left at 
 
 ## 2. Fill row by row, edge to edge
 The fill finds where each grid row crosses the outline and runs dots from the left edge to the right edge:
-`count = round((width + gap) / pitch)`, `size = min(dot, (width + gap) / count − gap)`, spread evenly so the first and last
-dot touch the edges. A fixed-pitch fill would leave the right edges ragged.
+of the two counts that fit (floor and ceil of `(width + gap) / pitch`) it takes the one whose spacing stays closest to
+the pitch, with `size = min(dot, (width + gap) / count − gap)`, spread evenly so the first and last dot touch the edges.
+A fixed-pitch fill would leave the right edges ragged; rounding the count alone would open holes in narrow rows.
 
 - A tight row shrinks **all** its dots together, never one.
 - Dots below about 36% of full size are dropped.
@@ -85,4 +86,4 @@ set_shape {
 }
 make_small { box: 26 }
 ```
-That fills 38 dots in rows of 4 4 4 4 7 7 3 2 2 1; the small mark has 25 dots with the same outline.
+That fills 39 dots in rows of 4 4 4 4 7 7 3 3 2 1; the small mark has 27 dots with the same outline.

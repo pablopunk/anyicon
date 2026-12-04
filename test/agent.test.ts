@@ -66,18 +66,18 @@ describe("the agent builds an icon with its tools", () => {
     const answer = entries.filter((e) => e.kind === "pi.assistant").at(-1)?.model?.[0] as { content: { type: string; text?: string }[] };
     expect(answer.content.find((c) => c.type === "text")?.text).toBe("A dotted bolt.");
     const icon = await icons.icon(id);
-    expect(icon.small?.dots).toHaveLength(25);
+    expect(icon.small?.dots).toHaveLength(27);
     expect(icon.name).toBe("Bolt");
-    expect(icon.dots).toHaveLength(38);
+    expect(icon.dots).toHaveLength(39);
     expect(icon.small?.dots.length).toBeGreaterThan(10);
-    expect(icon.small!.dots.length).toBeLessThan(38);
+    expect(icon.small!.dots.length).toBeLessThan(39);
     expect(icon.angles).toEqual(expect.arrayContaining([57.1]));
     const library = await harness.snapshot(LibraryDoc, BACKGROUND);
     expect(library?.items.find((item) => item.id === id)?.title).toBe("Bolt");
 
     // A variant forked from the newest entry starts with the same icon and continues on its own.
     const variant = await icons.fork(id);
-    expect((await icons.icon(variant)).dots).toHaveLength(38);
+    expect((await icons.icon(variant)).dots).toHaveLength(39);
     expect((await icons.icon(variant)).name).toBe("Bolt variant");
 
     // A variant forked from the first message starts with the icon as it was then: empty.

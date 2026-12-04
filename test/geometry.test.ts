@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleOf, edgeAngles, fillShapes, outlineFromSteps, slantForAngle } from "../src/icon/geometry";
+import { angleOf, edgeAngles, fillShapes, fillSpan, outlineFromSteps, slantForAngle } from "../src/icon/geometry";
 import { blankIcon } from "../src/icon/model";
 import { iconSvg } from "../src/icon/render";
 
@@ -23,15 +23,25 @@ function boltCorners(box: number) {
 }
 
 describe("row fill", () => {
-  it("rebuilds the 38-dot bolt", () => {
+  it("rebuilds the bolt without holes", () => {
     const dots = fillShapes({ grid: { pitch: 3, slant: 0, x: 0, y: 2.5 }, dot: 2.5 }, [
       { id: "bolt", op: "add", corners: boltCorners(32) },
     ]);
     const rows = new Map<number, number>();
     for (const dot of dots) rows.set(dot.y, (rows.get(dot.y) ?? 0) + 1);
-    expect(dots).toHaveLength(38);
-    expect([...rows.values()]).toEqual([4, 4, 4, 4, 7, 7, 3, 2, 2, 1]);
+    expect(dots).toHaveLength(39);
+    expect([...rows.values()]).toEqual([4, 4, 4, 4, 7, 7, 3, 3, 2, 1]);
     expect(Math.min(...dots.map((d) => d.r))).toBeGreaterThan(0.45);
+  });
+
+  it("never leaves a hole in a row", () => {
+    for (let width = 0; width <= 30; width += 0.01) {
+      const dots = fillSpan(0, width, 0, 3, 2.5);
+      for (let i = 1; i < dots.length; i++) {
+        const gap = dots[i]!.x - dots[i - 1]!.x - dots[i]!.r - dots[i - 1]!.r;
+        expect(gap).toBeLessThanOrEqual(2.5 / 2 + 1e-6); // the old fill left gaps of almost a whole dot
+      }
+    }
   });
 
   it("measures the bolt's angles", () => {

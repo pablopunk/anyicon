@@ -34,7 +34,7 @@ export function installFaux(models: MutableModels) {
       ...script.map((call) => fauxAssistantMessage([call], { stopReason: "toolUse" })),
       () => {
         respond();
-        return fauxAssistantMessage(fauxText("Built a dotted bolt: 38 dots on a 57° slanted grid, plus a 25-dot small mark for 16 px. It reads on both menu bars."));
+        return fauxAssistantMessage(fauxText("Built a dotted bolt: 39 dots on a 57° slanted grid, plus a 27-dot small mark for 16 px. It reads on both menu bars."));
       },
     ]);
   };
