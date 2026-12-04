@@ -6,8 +6,18 @@ import { hasMark, type Icon } from "../src/icon/model";
 import { iconSvg, type RenderOptions } from "../src/icon/render";
 
 /** The shared renderer, inline: the same SVG the exports are rasterized from. */
-export const IconImage = memo(function IconImage({ icon, size, className, ...options }: { icon: Icon; size: number; className?: string } & RenderOptions) {
-  const svg = useMemo(() => iconSvg(icon, { ...options, size }), [icon, size, options.shape, options.color, options.markScale, options.variant]);
+/** `detail`: draw as if this many pixels wide (keeps fine detail a small picture would drop); shown at `size`. */
+export const IconImage = memo(function IconImage({
+  icon,
+  size,
+  detail,
+  className,
+  ...options
+}: { icon: Icon; size: number; detail?: number; className?: string } & RenderOptions) {
+  const svg = useMemo(
+    () => iconSvg(icon, { ...options, size: detail ?? size }),
+    [icon, size, detail, options.shape, options.color, options.markScale, options.variant],
+  );
   return <span className={cn("icon-image", className)} style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: svg }} />;
 });
 

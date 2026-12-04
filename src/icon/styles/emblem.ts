@@ -295,12 +295,20 @@ function renderMark(mark: Mark, paint: MarkPaint, icon: Parameters<Style["render
   return { defs: defs.join(""), body: body.join("") };
 }
 
-export const emblem: Style = {
-  id: "emblem",
+const family = { skill: "emblem-icons", finishes: ["gradient", "glass", "glow", "flat"] as const, renderMark };
+
+/** The badge alone: solid body, lit rim, shadow. */
+export const solidEmblem: Style = {
+  ...family,
+  id: "solid-emblem",
   name: "Emblem",
-  summary:
-    "A solid shape with round corners, a light rim, a drop shadow and a fine dot texture inside: a badge-like mark drawn from the outlines, not from dots.",
-  skill: "emblem-icons",
-  finishes: ["gradient", "glass", "glow", "flat"],
-  renderMark,
+  summary: "A solid, badge-like shape with round corners, a lit rim and a drop shadow: drawn from the outlines, no dots.",
+};
+
+/** The badge with a fine dot texture inside. Keeps the id "emblem": icons were saved with it before the solid one. */
+export const dottedEmblem: Style = {
+  ...family,
+  id: "emblem",
+  name: "Dotted emblem",
+  summary: "The emblem badge with a fine dot texture inside that catches the light: dots as a surface on a solid shape.",
 };

@@ -4,7 +4,7 @@
  */
 import type { Finish, Icon, Mark } from "../model";
 import { dotted } from "./dotted";
-import { emblem } from "./emblem";
+import { dottedEmblem, solidEmblem } from "./emblem";
 
 export type MarkPaint = {
   color: string;
@@ -32,7 +32,7 @@ export type Style = {
   renderMark(mark: Mark, paint: MarkPaint, icon: Icon): MarkSvg;
 };
 
-export const STYLES: Record<string, Style> = { [dotted.id]: dotted, [emblem.id]: emblem };
+export const STYLES: Record<string, Style> = { [dotted.id]: dotted, [solidEmblem.id]: solidEmblem, [dottedEmblem.id]: dottedEmblem };
 
 export function styleOf(icon: Pick<Icon, "style">): Style {
   return STYLES[icon.style] ?? dotted;

@@ -1,6 +1,6 @@
 /** One sample icon, the same bolt drawn in any style: the style picker shows it so the styles compare at a glance. */
 import { fillShapes, outlineFromSteps, slantForAngle } from "./geometry";
-import { blankIcon, type Icon } from "./model";
+import { blankIcon, emblemOf, type Icon } from "./model";
 
 /** The dotted bolt recipe (skills/dotted-icons.md): edges at 0° and 228.1°, a 57.1° slant for the grid. */
 const BOLT = outlineFromSteps({ x: 15.05, y: 1.25 }, [
@@ -24,6 +24,21 @@ export function boltSample(style: string): Icon {
     const shapes = [{ id: "bolt", op: "add" as const, corners: BOLT }];
     icon = { ...base, style, grid, shapes, dots: fillShapes({ grid, dot: base.dot }, shapes) };
     samples.set(style, icon);
+  }
+  return icon;
+}
+
+/**
+ * The bolt for a picture a few dozen pixels wide: a fine texture would vanish there and make the dotted emblem look
+ * like the solid one, so its dots get coarse enough to show.
+ */
+export function boltThumbnail(style: string): Icon {
+  const key = `${style}@thumbnail`;
+  let icon = samples.get(key);
+  if (!icon) {
+    const sample = boltSample(style);
+    icon = emblemOf(sample).texture > 0 ? { ...sample, emblem: { texture: 2.2, textureDot: 0.62, textureLight: 0.5 } } : sample;
+    samples.set(key, icon);
   }
   return icon;
 }

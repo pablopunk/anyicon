@@ -1,13 +1,20 @@
 ---
 name: emblem-icons
-description: Design rules for the "emblem" style — a solid shape with round corners, a light rim, a drop shadow and a fine dot texture inside. Read before designing any emblem mark.
+description: Design rules for the emblem styles ("solid-emblem" and "emblem", the dotted emblem) — a solid shape with round corners, a lit rim, a drop shadow, and in the dotted one a fine dot texture inside. Read before designing any emblem mark.
 ---
 
 # Emblem icons
 
-An emblem mark is the outline itself, drawn as one solid body. Dots are a texture on the body, not the shape: the
-texture comes from the outlines when the icon is drawn. The mark's own dots (from `fill`, `add_dots`, …) are not drawn
-in this style, so don't use the dot tools here.
+An emblem mark is the outline itself, drawn as one solid body. Two styles share these rules and every `set_emblem`
+setting; they only start from different settings:
+- **Emblem** (`solid-emblem`): the badge alone, no texture. Bold and calm: app tiles, brand marks, simple shapes.
+- **Dotted emblem** (`emblem`): the same badge with a fine dot texture inside that catches the light. Richer and more
+  crafted; it bridges to the dotted style. Use it when the person wants dots but a solid, readable silhouette.
+
+Dots in the dotted emblem are a texture on the body, not the shape: the texture comes from the outlines when the icon
+is drawn. The mark's own dots (from `fill`, `add_dots`, …) are not drawn in either style, so don't use the dot tools
+here. `set_emblem` stores only what you change; the rest follows the style, so switching between the two emblem styles
+adds or removes the texture unless you set `texture` yourself.
 
 The look, from outside in: a soft drop shadow; a rim lit by the way each edge faces (cream on edges facing up and
 left, the `edge` color across, deeper copper on edges facing down and right, turning smoothly round the corners); the

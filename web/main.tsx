@@ -6,7 +6,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { hasMark } from "../src/icon/model";
-import { boltSample } from "../src/icon/samples";
+import { boltThumbnail } from "../src/icon/samples";
 import { STYLES } from "../src/icon/styles/index";
 import { Chat, Composer, STARTERS } from "./chat";
 import { api, type LiveState, openIcon, prefetch, reportPage, useLive } from "./live";
@@ -164,14 +164,17 @@ function StylePicker({ style, onPick }: { style: string; onPick: (style: string)
                 )}
               >
                 {option.id ? (
-                  <IconImage icon={boltSample(option.id)} size={20} markScale={0.8} className="shrink-0" />
+                  <IconImage icon={boltThumbnail(option.id)} size={22} detail={96} markScale={0.82} className="shrink-0" />
                 ) : (
                   <SparklesIcon className="size-5 shrink-0 p-0.5 text-primary" aria-hidden />
                 )}
                 {option.name}
               </button>
             </TooltipTrigger>
-            <TooltipContent className="max-w-64">{option.summary}</TooltipContent>
+            <TooltipContent className="flex max-w-72 items-center gap-3 p-2.5">
+              {option.id && <IconImage icon={boltThumbnail(option.id)} size={72} detail={256} className="shrink-0" />}
+              <span>{option.summary}</span>
+            </TooltipContent>
           </Tooltip>
         );
       })}

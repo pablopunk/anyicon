@@ -57,8 +57,8 @@ export type Icon = Mark & {
   tile: Tile;
   /** Edge angles the icon is built from, in degrees (0 flat, 90 upright); lines snap to them. */
   angles: number[];
-  /** Settings of the "emblem" style. Missing on older icons: `emblemOf` fills in the defaults. */
-  emblem?: Emblem;
+  /** Emblem settings set on this icon; `emblemOf` fills the rest from the style's preset and the defaults. */
+  emblem?: Partial<Emblem>;
 };
 
 /**
@@ -102,7 +102,23 @@ export const EMBLEM_DEFAULTS: Emblem = {
   textureLight: 0.8,
 };
 
-export const emblemOf = (icon: Pick<Icon, "emblem">): Emblem => ({ ...EMBLEM_DEFAULTS, ...icon.emblem });
+/**
+ * The emblem family: one renderer, styles that differ only in their starting settings. "emblem" keeps its id (saved
+ * icons use it) and is the dotted one; "solid-emblem" is the same badge without the texture.
+ */
+export const EMBLEM_PRESETS: Record<string, Partial<Emblem>> = {
+  "solid-emblem": { texture: 0 },
+  emblem: {},
+};
+
+export const isEmblem = (style: string) => style in EMBLEM_PRESETS;
+
+/** The emblem settings in effect: defaults, then the style's preset, then what was set on this icon. */
+export const emblemOf = (icon: Pick<Icon, "emblem" | "style">): Emblem => ({
+  ...EMBLEM_DEFAULTS,
+  ...EMBLEM_PRESETS[icon.style],
+  ...icon.emblem,
+});
 
 /** Whether there is anything to draw yet: dots, or (for shape-drawn styles) an outline. */
 export const hasMark = (icon: Icon): boolean => icon.dots.length > 0 || (icon.style !== "dotted" && icon.shapes.some((s) => s.op === "add"));

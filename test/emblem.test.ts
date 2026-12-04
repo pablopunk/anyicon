@@ -42,6 +42,16 @@ describe("the emblem style", () => {
     expect(alphaAt(mark, 64, 2, 62)).toBe(0);
   });
 
+  it("comes solid or dotted from the same settings", () => {
+    const icon = bolt();
+    expect(iconSvg({ ...icon, style: "solid-emblem" }, { size: 256 }).match(/<circle/g)?.length ?? 0).toBeLessThan(
+      iconSvg(icon, { size: 256 }).match(/<circle/g)!.length,
+    );
+    expect(iconSvg({ ...icon, style: "solid-emblem" }, { size: 256, shape: "none" })).not.toContain("<circle");
+    // A texture set on the icon wins over the style's preset.
+    expect(iconSvg({ ...icon, style: "solid-emblem", emblem: { texture: 0.6 } }, { size: 256, shape: "none" })).toContain("<circle");
+  });
+
   it("drops the texture when its dots would blur, keeps the silhouette", () => {
     const icon = bolt();
     expect(iconSvg(icon, { size: 16, shape: "none" })).not.toContain("<circle");

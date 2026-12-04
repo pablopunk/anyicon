@@ -26,7 +26,7 @@ import {
   type Step,
   traceCoverage,
 } from "../src/icon/geometry";
-import { emblemOf, FINISHES, hasMark, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
+import { emblemOf, FINISHES, hasMark, isEmblem, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
 import { IconDoc, LibraryDoc, plain } from "./docs";
 import { exportZip } from "./export";
@@ -150,7 +150,7 @@ function iconReport(icon: Icon, withDots: boolean): string {
     `angles: ${icon.angles.join("°, ") || "none"}${icon.angles.length ? "°" : ""}`,
     `colors: mark ${icon.colors.mark}, accent ${icon.colors.accent}, menu bar ${icon.colors.menubar}`,
     dotColors(icon),
-    ...(icon.style === "emblem" ? [emblemLine(icon)] : []),
+    ...(isEmblem(icon.style) ? [emblemLine(icon)] : []),
     `tile: ${icon.tile.shape}, ${icon.tile.from} → ${icon.tile.to}, glow ${icon.tile.glow ?? "none"}, rim ${icon.tile.rim}, corner dots ${icon.tile.cornerDots}, mark scale ${icon.tile.scale}`,
   ];
   for (const shape of icon.shapes) {
@@ -697,9 +697,10 @@ const setEmblem = tool(
       const { texture_dot, texture_alpha, texture_angle, texture_shrink, texture_light, ...rest } = args;
       const renamed = { textureDot: texture_dot, textureAlpha: texture_alpha, textureAngle: texture_angle, textureShrink: texture_shrink, textureLight: texture_light };
       const changes = Object.fromEntries(Object.entries({ ...rest, ...renamed }).filter(([, v]) => v !== undefined));
-      return { ...icon, emblem: { ...emblemOf(icon), ...changes } };
+      // Only what was set: the rest keeps following the style's preset, so switching emblem styles still changes it.
+      return { ...icon, emblem: { ...icon.emblem, ...changes } };
     });
-    return text(`${emblemLine(icon)}${icon.style === "emblem" ? "" : "\nNote: the icon's style is not emblem; set_style to see these."}`);
+    return text(`${emblemLine(icon)}${isEmblem(icon.style) ? "" : "\nNote: the icon's style is not an emblem style; set_style to see these."}`);
   },
 );
 
