@@ -167,3 +167,13 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The prompt screen glows less than the stage: the icon is the star there, not here. */
+.welcome {
+  --glow: oklch(0.72 0.17 300 / 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  .welcome {
+    --glow: oklch(0.55 0.2 300 / 0.16);
+  }
+}

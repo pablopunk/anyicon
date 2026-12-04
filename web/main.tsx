@@ -119,7 +119,7 @@ function Rail({ live, id, onVariant, onDelete, onSettings }: {
 function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text?: string) => void }) {
   const [draft, setDraft] = useState("");
   return (
-    <main className="stage-surface flex flex-1 items-center justify-center overflow-y-auto p-8">
+    <main className="welcome stage-surface flex flex-1 items-center justify-center overflow-y-auto p-8">
       <div className="flex w-full max-w-xl flex-col items-center gap-8">
         <div className="flex flex-col items-center gap-5 text-center">
           <img src="/favicon.svg" alt="" className="size-20 animate-reveal drop-shadow-[0_20px_40px_var(--glow)]" />
