@@ -2,4 +2,4 @@
 
 # anyicon
 
-
+![anyicon: chat on the left, the icon preview on the right](assets/screenshot.png)
