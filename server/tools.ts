@@ -1,0 +1,715 @@
+/** The AI's toolset: every control of the icon is one of these tools. */
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { type Static, type TSchema, Type } from "@earendil-works/pi-ai";
+import { defineExtension, defineTool, section, type ToolExecutionApi } from "@earendil-works/pi-durable";
+import type { Context } from "@earendil-works/chord";
+import {
+  angleGap,
+  bounds,
+  centerMark,
+  direction,
+  edgeAngles,
+  ellipse,
+  fillShapes,
+  gridForBox,
+  shapesForBox,
+  layDots,
+  lineDots,
+  mirrorPoint,
+  outlineFromSteps,
+  regularPolygon,
+  round,
+  slantForAngle,
+  smallestGap,
+  snapToGrid,
+  type Step,
+  traceCoverage,
+} from "../src/icon/geometry";
+import { FINISHES, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
+import { STYLES, styleOf } from "../src/icon/styles/index";
+import { IconDoc, LibraryDoc, plain } from "./docs";
+import { exportZip } from "./export";
+import { PREVIEW_KINDS, renderPreviews } from "./preview";
+import { svgPixels } from "./raster";
+import { readSkill, skillsPrompt } from "./skills";
+
+const UNDO_DEPTH = 25;
+
+type Api = ToolExecutionApi;
+
+const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
+
+export async function readIcon(api: Pick<Api, "commit" | "conversationId">, context: Context): Promise<Icon> {
+  return api.commit(async (tx) => plain((await tx.doc(IconDoc, api.conversationId)).icon), context);
+}
+
+/** Change the icon in one commit: remember the old one for undo and touch the library entry. */
+async function editIcon(api: Api, context: Context, change: (icon: Icon) => Icon): Promise<Icon> {
+  return api.commit(async (tx) => {
+    const doc = await tx.doc(IconDoc, api.conversationId);
+    const before = plain(doc.icon);
+    const after = plain(change(structuredClone(before)));
+    doc.past = [...plain(doc.past), before].slice(-UNDO_DEPTH);
+    doc.icon = after;
+    const library = await tx.doc(LibraryDoc);
+    const item = library.items.find((entry) => entry.id === Number(api.conversationId));
+    if (item) {
+      item.updatedAt = Date.now();
+      if (item.title !== after.name) item.title = after.name;
+    }
+    return after;
+  }, context);
+}
+
+// ---------------------------------------------------------------- reporting
+
+type Which = "full" | "small";
+
+function markOf(icon: Icon, which: Which): Mark {
+  if (which === "small") {
+    if (!icon.small) throw new Error("There is no small mark yet. Call make_small first.");
+    return icon.small;
+  }
+  return icon;
+}
+
+function withMark(icon: Icon, which: Which, mark: Mark): Icon {
+  if (which === "small") return { ...icon, small: { box: mark.box, grid: mark.grid, dot: mark.dot, dots: mark.dots } };
+  return { ...icon, box: mark.box, grid: mark.grid, dot: mark.dot, dots: mark.dots };
+}
+
+function rowsOfDots(mark: Mark): Map<number, number[]> {
+  const rows = new Map<number, number[]>();
+  mark.dots.forEach((dot, index) => {
+    const key = round(dot.y, 2);
+    rows.set(key, [...(rows.get(key) ?? []), index]);
+  });
+  return new Map([...rows].sort((a, b) => a[0] - b[0]));
+}
+
+/** Pixel facts that decide legibility: the smallest dot and gap in real pixels at a given rendered size. */
+function pixelFacts(mark: Mark, pixels: number): string {
+  if (mark.dots.length === 0) return "no dots";
+  const perUnit = pixels / mark.box;
+  const smallest = Math.min(...mark.dots.map((d) => d.r * 2));
+  const gap = mark.dots.length > 1 ? smallestGap(mark.dots) : Number.NaN;
+  return `smallest dot ${round(smallest * perUnit, 2)} px, smallest gap ${Number.isFinite(gap) ? round(gap * perUnit, 2) : "-"} px`;
+}
+
+function markSummary(icon: Icon, which: Which): string {
+  const mark = markOf(icon, which);
+  const rows = rowsOfDots(mark);
+  const area = bounds(mark.dots);
+  const full = mark.dots.filter((d) => d.r * 2 >= mark.dot - 0.01).length;
+  const lines = [
+    `${which} mark: box ${mark.box}, grid pitch ${mark.grid.pitch} slant ${mark.grid.slant} origin (${mark.grid.x}, ${mark.grid.y}), dot ${mark.dot}`,
+    `${mark.dots.length} dots (${full} full size, ${mark.dots.length - full} shrunk) in ${rows.size} rows: ${[...rows.values()].map((r) => r.length).join(" ")}`,
+  ];
+  if (area) {
+    const cx = round((area.left + area.right) / 2 - mark.box / 2, 2);
+    const cy = round((area.top + area.bottom) / 2 - mark.box / 2, 2);
+    lines.push(
+      `bounds x ${round(area.left, 2)}–${round(area.right, 2)}, y ${round(area.top, 2)}–${round(area.bottom, 2)} (off center by ${cx}, ${cy})`,
+    );
+    const at = which === "full" ? [32, 16] : [16];
+    lines.push(at.map((px) => `at ${px} px: ${pixelFacts(mark, px)}`).join("; "));
+  }
+  return lines.join("\n");
+}
+
+function iconReport(icon: Icon, withDots: boolean): string {
+  const lines = [
+    `"${icon.name}" style ${icon.style}, finish ${icon.finish}`,
+    markSummary(icon, "full"),
+    icon.small ? markSummary(icon, "small") + `\n(small mark used below ${icon.smallBelow} px)` : "small mark: none",
+    `angles: ${icon.angles.join("°, ") || "none"}${icon.angles.length ? "°" : ""}`,
+    `colors: mark ${icon.colors.mark}, accent ${icon.colors.accent}, menu bar ${icon.colors.menubar}`,
+    `tile: ${icon.tile.shape}, ${icon.tile.from} → ${icon.tile.to}, glow ${icon.tile.glow ?? "none"}, rim ${icon.tile.rim}, corner dots ${icon.tile.cornerDots}, mark scale ${icon.tile.scale}`,
+  ];
+  for (const shape of icon.shapes) {
+    lines.push(
+      `shape ${shape.id} (${shape.op}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
+    );
+  }
+  if (withDots) {
+    for (const which of ["full", "small"] as const) {
+      if (which === "small" && !icon.small) continue;
+      const mark = markOf(icon, which);
+      lines.push(`${which} dots by row (index: x, r):`);
+      for (const [y, indices] of rowsOfDots(mark))
+        lines.push(`  y ${y}: ${indices.map((i) => `#${i} ${round(mark.dots[i]!.x, 2)}/${round(mark.dots[i]!.r, 2)}`).join("  ")}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+const done = (icon: Icon, what: string, which: Which = "full") => text(`${what}\n${markSummary(icon, which)}`);
+
+// ---------------------------------------------------------------- schemas
+
+const P = Type.Object({ x: Type.Number(), y: Type.Number() });
+const WhichParam = Type.Optional(
+  Type.Union([Type.Literal("full"), Type.Literal("small")], { description: "Which mark to change. Default full." }),
+);
+
+function tool<S extends TSchema>(
+  name: string,
+  description: string,
+  parameters: S,
+  execute: (args: Static<S>, api: Api, context: Context) => Promise<object>,
+  /** Only read-only tools rerun after a crash; an edit might otherwise apply twice. */
+  replay: "safe" | "unsafe" = "unsafe",
+) {
+  return defineTool({ name, description, parameters, replay, execute: execute as never });
+}
+
+function rememberAngles(icon: Icon, corners: readonly Point[]): number[] {
+  const known = [...icon.angles];
+  for (const angle of edgeAngles(corners)) {
+    if ([0, 90].some((a) => angleGap(a, angle) < 0.3)) continue;
+    if (!known.some((a) => angleGap(a, angle) < 0.3)) known.push(angle);
+  }
+  return known.slice(-12);
+}
+
+/** The shapes as the small mark sees them. */
+const smallShapes = (icon: Icon, box: number) => shapesForBox(icon.shapes, icon.box, box, icon.dot);
+
+// ---------------------------------------------------------------- tools
+
+const getIcon = tool(
+  "get_icon",
+  "Read the icon: grid, shapes with corners and edge angles, dot counts per row, bounds and centering, smallest dot and gap in real pixels, colors, tile. With dots: true, also every dot (index, x, radius) by row.",
+  Type.Object({ dots: Type.Optional(Type.Boolean()) }),
+  async (args, api, context) => text(iconReport(await readIcon(api, context), args.dots ?? false)),
+  "safe",
+);
+
+const setGrid = tool(
+  "set_grid",
+  "Set the design grid. box: the mark's square in units (32 = the physical pixels of 16 pt at 2x). pitch: row and column spacing. dot: full dot diameter (gaps ≥ 0.5 units). slant: how far each row shifts right; or slant_angle: the main diagonal edge's angle in degrees, giving slant = -pitch × that edge's run per unit down. x, y: grid origin. reflow moves existing dots with the grid; refill refills the shapes.",
+  Type.Object({
+    box: Type.Optional(Type.Number({ minimum: 8, maximum: 256 })),
+    pitch: Type.Optional(Type.Number({ minimum: 0.5 })),
+    dot: Type.Optional(Type.Number({ minimum: 0.2 })),
+    slant: Type.Optional(Type.Number()),
+    slant_angle: Type.Optional(Type.Number()),
+    x: Type.Optional(Type.Number()),
+    y: Type.Optional(Type.Number()),
+    reflow: Type.Optional(Type.Boolean()),
+    refill: Type.Optional(Type.Boolean({ description: "Refill shapes after the change. Default true when there are shapes." })),
+    mark: WhichParam,
+  }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    const icon = await editIcon(api, context, (icon) => {
+      const old = markOf(icon, which);
+      const pitch = args.pitch ?? old.grid.pitch;
+      const grid = {
+        pitch,
+        slant: args.slant_angle !== undefined ? slantForAngle(pitch, args.slant_angle) : (args.slant ?? old.grid.slant),
+        x: args.x ?? old.grid.x,
+        y: args.y ?? old.grid.y,
+      };
+      let dots = old.dots;
+      if (args.reflow) {
+        dots = old.dots.map((dot) => {
+          const row = (dot.y - old.grid.y) / old.grid.pitch;
+          const column = (dot.x - old.grid.x - old.grid.slant * row) / old.grid.pitch;
+          return {
+            x: round(grid.x + grid.slant * row + column * grid.pitch),
+            y: round(grid.y + row * grid.pitch),
+            r: round((dot.r * grid.pitch) / old.grid.pitch),
+          };
+        });
+      }
+      let mark: Mark = { box: args.box ?? old.box, grid, dot: args.dot ?? old.dot, dots };
+      const shapes = which === "small" ? smallShapes(icon, mark.box) : icon.shapes;
+      if ((args.refill ?? true) && shapes.length) mark = { ...mark, dots: fillShapes(mark, shapes) };
+      return withMark(icon, which, mark);
+    });
+    return done(icon, "Grid updated.", which);
+  },
+);
+
+const StepSchema = Type.Union([
+  P,
+  Type.Object({ angle: Type.Number(), length: Type.Number() }),
+  Type.Object({ angle: Type.Number(), toX: Type.Number() }),
+  Type.Object({ angle: Type.Number(), toY: Type.Number() }),
+  Type.Object({ angle: Type.Number(), meetAngle: Type.Number(), through: Type.Optional(P) }),
+]);
+
+const setShape = tool(
+  "set_shape",
+  [
+    "Add or replace a straight-edged outline (by id) and, by default, refill all shapes with dots row by row from edge to edge.",
+    "Give exactly one of: corners (absolute points); start + steps (each step an absolute {x,y}, or an edge at an angle: {angle,length}, {angle,toX}, {angle,toY}, or {angle,meetAngle,through?} which runs until it meets the line through `through` (default: the start) at meetAngle — use it to derive a corner from two known edge angles); ellipse {cx,cy,rx,ry}; polygon {cx,cy,radius,sides,rotation}.",
+    "Angles are degrees: 0 points right, 90 up, 180 left, 270 down (y grows downward). op 'cut' punches a hole. Coordinates are mark units in the full mark's box.",
+  ].join(" "),
+  Type.Object({
+    id: Type.Optional(Type.String({ description: "Shape id; reusing one replaces it. Default: a new id." })),
+    op: Type.Optional(Type.Union([Type.Literal("add"), Type.Literal("cut")])),
+    corners: Type.Optional(Type.Array(P, { minItems: 3 })),
+    start: Type.Optional(P),
+    steps: Type.Optional(Type.Array(StepSchema)),
+    ellipse: Type.Optional(Type.Object({ cx: Type.Number(), cy: Type.Number(), rx: Type.Number(), ry: Type.Number() })),
+    polygon: Type.Optional(
+      Type.Object({ cx: Type.Number(), cy: Type.Number(), radius: Type.Number(), sides: Type.Integer({ minimum: 3 }), rotation: Type.Optional(Type.Number()) }),
+    ),
+    fill: Type.Optional(Type.Boolean({ description: "Refill all shapes now (replaces hand edits). Default true." })),
+  }),
+  async (args, api, context) => {
+    let corners: Point[];
+    if (args.corners) corners = args.corners;
+    else if (args.start && args.steps) corners = outlineFromSteps(args.start, args.steps as Step[]);
+    else if (args.ellipse) corners = ellipse(args.ellipse.cx, args.ellipse.cy, args.ellipse.rx, args.ellipse.ry);
+    else if (args.polygon)
+      corners = regularPolygon(args.polygon.cx, args.polygon.cy, args.polygon.radius, args.polygon.sides, args.polygon.rotation ?? 0);
+    else throw new Error("Give corners, start + steps, ellipse or polygon.");
+    if (corners.length < 3) throw new Error("An outline needs at least 3 corners.");
+    let id = args.id ?? "";
+    const icon = await editIcon(api, context, (icon) => {
+      id ||= `s${icon.shapes.length + 1}`;
+      while (!args.id && icon.shapes.some((s) => s.id === id)) id = `s${Number(id.slice(1)) + 1}`;
+      const shape: Shape = { id, op: args.op ?? "add", corners };
+      const shapes = icon.shapes.some((s) => s.id === id)
+        ? icon.shapes.map((s) => (s.id === id ? shape : s))
+        : [...icon.shapes, shape];
+      const next = { ...icon, shapes, angles: args.ellipse ? icon.angles : rememberAngles(icon, corners) };
+      return args.fill === false ? next : { ...next, dots: fillShapes(next, shapes) };
+    });
+    const shape = icon.shapes.find((s) => s.id === id)!;
+    const outside = shape.corners.some((c) => c.x < 0 || c.y < 0 || c.x > icon.box || c.y > icon.box);
+    return text(
+      `Shape ${id}: corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°${outside ? "\nWarning: the outline leaves the box." : ""}\n${markSummary(icon, "full")}`,
+    );
+  },
+);
+
+const removeShape = tool(
+  "remove_shape",
+  "Remove a shape by id and refill the remaining shapes (unless fill is false).",
+  Type.Object({ id: Type.String(), fill: Type.Optional(Type.Boolean()) }),
+  async (args, api, context) => {
+    const icon = await editIcon(api, context, (icon) => {
+      if (!icon.shapes.some((s) => s.id === args.id)) throw new Error(`No shape ${args.id}.`);
+      const shapes = icon.shapes.filter((s) => s.id !== args.id);
+      return { ...icon, shapes, dots: args.fill === false ? icon.dots : fillShapes(icon, shapes) };
+    });
+    return done(icon, `Removed shape ${args.id}.`);
+  },
+);
+
+const fill = tool(
+  "fill",
+  "Refill the shapes with dots, row by row, edge to edge (replaces the mark's dots, including hand edits). For the small mark the shapes are scaled to its box.",
+  Type.Object({ mark: WhichParam }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    const icon = await editIcon(api, context, (icon) => {
+      const mark = markOf(icon, which);
+      const shapes = which === "small" ? smallShapes(icon, mark.box) : icon.shapes;
+      return withMark(icon, which, { ...mark, dots: fillShapes(mark, shapes) });
+    });
+    return done(icon, "Filled.", which);
+  },
+);
+
+const addDots = tool(
+  "add_dots",
+  "Add dots by hand (they replace dots they land on). r defaults to half the mark's dot size; snap puts each on the nearest grid point. Prefer shapes and lines: hand-placed diagonals come out wobbly.",
+  Type.Object({
+    dots: Type.Array(Type.Object({ x: Type.Number(), y: Type.Number(), r: Type.Optional(Type.Number()) }), { minItems: 1 }),
+    snap: Type.Optional(Type.Boolean()),
+    mark: WhichParam,
+  }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    const icon = await editIcon(api, context, (icon) => {
+      const mark = markOf(icon, which);
+      const dots = args.dots.map((d) => {
+        const at = args.snap ? snapToGrid(mark.grid, d) : { x: round(d.x), y: round(d.y) };
+        return { ...at, r: round(d.r ?? mark.dot / 2) };
+      });
+      return withMark(icon, which, { ...mark, dots: layDots(mark.dots, dots, mark.grid.pitch * 0.5) });
+    });
+    return done(icon, `Added ${args.dots.length} dots.`, which);
+  },
+);
+
+const Selection = {
+  indices: Type.Optional(Type.Array(Type.Integer({ minimum: 0 }), { description: "Dot indices from get_icon." })),
+  rect: Type.Optional(
+    Type.Object({ left: Type.Number(), top: Type.Number(), right: Type.Number(), bottom: Type.Number() }, { description: "Dots whose centers are inside." }),
+  ),
+  near: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), radius: Type.Number() })),
+};
+
+function selected(mark: Mark, args: { indices?: number[]; rect?: { left: number; top: number; right: number; bottom: number }; near?: { x: number; y: number; radius: number } }): Set<number> {
+  const picks = new Set<number>(args.indices ?? []);
+  mark.dots.forEach((d, index) => {
+    const { rect, near } = args;
+    if (rect && d.x >= rect.left && d.x <= rect.right && d.y >= rect.top && d.y <= rect.bottom) picks.add(index);
+    if (near && Math.hypot(d.x - near.x, d.y - near.y) <= near.radius) picks.add(index);
+  });
+  for (const index of picks) if (index >= mark.dots.length) throw new Error(`No dot #${index}.`);
+  return picks;
+}
+
+const removeDots = tool(
+  "remove_dots",
+  "Remove dots by index (from get_icon with dots: true), inside a rectangle, or near a point.",
+  Type.Object({ ...Selection, mark: WhichParam }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    let count = 0;
+    const icon = await editIcon(api, context, (icon) => {
+      const mark = markOf(icon, which);
+      const picks = selected(mark, args);
+      count = picks.size;
+      return withMark(icon, which, { ...mark, dots: mark.dots.filter((_, i) => !picks.has(i)) });
+    });
+    return done(icon, `Removed ${count} dots. Indices of the remaining dots changed.`, which);
+  },
+);
+
+const editDots = tool(
+  "edit_dots",
+  "Move and/or resize selected dots: dx/dy shift them (snap puts them on the grid after), r sets their radius, scale multiplies it.",
+  Type.Object({
+    ...Selection,
+    dx: Type.Optional(Type.Number()),
+    dy: Type.Optional(Type.Number()),
+    r: Type.Optional(Type.Number({ minimum: 0.05 })),
+    scale: Type.Optional(Type.Number({ minimum: 0.05 })),
+    snap: Type.Optional(Type.Boolean()),
+    mark: WhichParam,
+  }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    let count = 0;
+    const icon = await editIcon(api, context, (icon) => {
+      const mark = markOf(icon, which);
+      const picks = selected(mark, args);
+      count = picks.size;
+      const dots = mark.dots.map((d, i) => {
+        if (!picks.has(i)) return d;
+        let at: Point = { x: d.x + (args.dx ?? 0), y: d.y + (args.dy ?? 0) };
+        if (args.snap) at = snapToGrid(mark.grid, at);
+        return { x: round(at.x), y: round(at.y), r: round(args.r ?? d.r * (args.scale ?? 1)) };
+      });
+      return withMark(icon, which, { ...mark, dots });
+    });
+    return done(icon, `Edited ${count} dots.`, which);
+  },
+);
+
+const addLine = tool(
+  "add_line",
+  "Lay a line of dots from a point at an angle (degrees: 0 right, 90 up). Steep lines put one dot on every grid row they cross; others space dots by the pitch. The angle snaps to a known edge angle within snap_within degrees (default 5; 0 disables). Replaces dots it lands on.",
+  Type.Object({
+    from: P,
+    angle: Type.Number(),
+    length: Type.Number({ minimum: 0 }),
+    r: Type.Optional(Type.Number()),
+    snap_within: Type.Optional(Type.Number({ minimum: 0 })),
+    mark: WhichParam,
+  }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    let used = args.angle;
+    const icon = await editIcon(api, context, (icon) => {
+      const mark = markOf(icon, which);
+      const reach = args.snap_within ?? 5;
+      const slantAngle = mark.grid.slant ? round((Math.atan2(mark.grid.pitch, -mark.grid.slant) * 180) / Math.PI, 2) : 90;
+      const known = [...icon.angles, slantAngle, 0, 45, 90, 135];
+      const closest = known.sort((a, b) => angleGap(a, args.angle) - angleGap(b, args.angle))[0]!;
+      if (reach > 0 && angleGap(closest, args.angle) <= reach) {
+        // Known angles are undirected; keep the direction the caller asked for.
+        const turn = (a: number) => Math.abs(((a - args.angle + 540) % 360) - 180);
+        used = turn(closest) <= turn(closest + 180) ? closest : closest + 180;
+      }
+      const way = direction(used);
+      const end = { x: args.from.x + way.x * args.length, y: args.from.y + way.y * args.length };
+      const dots = lineDots(mark, args.from, end, args.r ?? mark.dot / 2);
+      return withMark(icon, which, { ...mark, dots: layDots(mark.dots, dots, mark.grid.pitch * 0.5) });
+    });
+    return done(icon, `Line at ${round(used, 2)}°.`, which);
+  },
+);
+
+const mirror = tool(
+  "mirror",
+  "Mirror the mark (dots and shapes). axis x mirrors left↔right, y top↔bottom. mode flip mirrors everything; symmetric keeps the left (or top) half and mirrors it onto the other half.",
+  Type.Object({
+    axis: Type.Union([Type.Literal("x"), Type.Literal("y")]),
+    mode: Type.Optional(Type.Union([Type.Literal("flip"), Type.Literal("symmetric")])),
+    mark: WhichParam,
+  }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    const icon = await editIcon(api, context, (icon) => {
+      const mark = markOf(icon, which);
+      const { box } = mark;
+      const flip = <T extends Point>(p: T): T => ({ ...p, ...mirrorPoint(box, args.axis, p) });
+      const key = args.axis;
+      let dots = mark.dots.map(flip);
+      if (args.mode === "symmetric") {
+        const half = mark.dots.filter((d) => d[key] <= box / 2 + 0.01);
+        const copies = half.filter((d) => Math.abs(d[key] - box / 2) > 0.3).map(flip);
+        dots = [...half, ...copies];
+      }
+      let next = withMark(icon, which, { ...mark, dots });
+      if (which === "full" && args.mode !== "symmetric")
+        next = { ...next, shapes: icon.shapes.map((s) => ({ ...s, corners: s.corners.map(flip).reverse() })), angles: icon.angles.map((a) => round((180 - a) % 180, 2)) };
+      return next;
+    });
+    return done(icon, "Mirrored.", which);
+  },
+);
+
+const center = tool(
+  "center",
+  "Center the mark's dots (and shapes and grid with them) in the box. fit scales the mark so its longest side is that share of the box (e.g. 0.92).",
+  Type.Object({ fit: Type.Optional(Type.Number({ minimum: 0.2, maximum: 1 })), mark: WhichParam }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    const icon = await editIcon(api, context, (icon) => {
+      if (which === "small") return withMark(icon, "small", centerMark(markOf(icon, "small"), args.fit));
+      return centerMark(icon, args.fit);
+    });
+    return done(icon, "Centered.", which);
+  },
+);
+
+const traceArtwork = tool(
+  "trace_artwork",
+  "Turn SVG artwork (any shapes, paths or text drawn in a viewBox covering the mark's box, e.g. viewBox=\"0 0 32 32\") into grid dots: one dot per grid point, sized by how much of its cell the artwork covers. Good for round or organic shapes; for straight-edged marks prefer set_shape.",
+  Type.Object({ svg: Type.String(), mark: WhichParam }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    if (!/<svg[\s>]/.test(args.svg)) throw new Error("svg must be an SVG document.");
+    const side = 512;
+    const { data } = svgPixels(args.svg, side);
+    const alpha = new Uint8Array(side * side);
+    for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3] as number;
+    const icon = await editIcon(api, context, (icon) => {
+      const mark = markOf(icon, which);
+      return withMark(icon, which, { ...mark, dots: traceCoverage(alpha, side, mark) });
+    });
+    return done(icon, "Traced the artwork.", which);
+  },
+);
+
+const makeSmall = tool(
+  "make_small",
+  "Build the simplified mark for small sizes (rule 5): the same outlines and angles scaled into a smaller box, filled with the same pitch and dot size, so it has fewer, larger dots. Default box: 0.8 × the full box. below: the mark size in px under which it is used (default 24). remove: true deletes the small mark.",
+  Type.Object({
+    box: Type.Optional(Type.Number({ minimum: 6 })),
+    pitch: Type.Optional(Type.Number({ minimum: 0.5 })),
+    dot: Type.Optional(Type.Number({ minimum: 0.2 })),
+    below: Type.Optional(Type.Number({ minimum: 8, maximum: 128 })),
+    remove: Type.Optional(Type.Boolean()),
+  }),
+  async (args, api, context) => {
+    const icon = await editIcon(api, context, (icon) => {
+      if (args.remove) return { ...icon, small: null };
+      if (!icon.shapes.length) throw new Error("make_small rebuilds from the shapes; define them with set_shape first, or edit the small mark by hand with mark: 'small'.");
+      const box = args.box ?? round(icon.box * 0.8125, 2);
+      const pitch = args.pitch ?? icon.grid.pitch;
+      const grid = gridForBox({ ...icon.grid, pitch, slant: round((icon.grid.slant * pitch) / icon.grid.pitch) }, icon.shapes, icon.box, box, icon.dot);
+      const small = { box, grid, dot: args.dot ?? icon.dot, dots: [] as Mark["dots"] };
+      small.dots = fillShapes(small, smallShapes(icon, box));
+      return { ...icon, small, smallBelow: args.below ?? icon.smallBelow };
+    });
+    return args.remove ? text("Removed the small mark.") : done(icon, "Small mark built.", "small");
+  },
+);
+
+const setColors = tool(
+  "set_colors",
+  "Set colors as #hex. mark: the mark's color. accent: highlight for gradient and glass finishes and the tile's corner dots. menubar: the colored menu bar variant (templates are always black/white).",
+  Type.Object({ mark: Type.Optional(Type.String()), accent: Type.Optional(Type.String()), menubar: Type.Optional(Type.String()) }),
+  async (args, api, context) => {
+    for (const [key, value] of Object.entries(args)) if (value !== undefined && !isColor(value)) throw new Error(`${key}: ${value} is not a #hex color.`);
+    const icon = await editIcon(api, context, (icon) => ({ ...icon, colors: { ...icon.colors, ...args } }));
+    return text(`Colors: mark ${icon.colors.mark}, accent ${icon.colors.accent}, menu bar ${icon.colors.menubar}.`);
+  },
+);
+
+const setFinish = tool(
+  "set_finish",
+  `Set how the mark is painted on the tile and in color previews: ${FINISHES.join(", ")}. glass: each dot a small glass bead with a pale highlight; gradient: accent at the top fading to the mark color; glow: a soft halo; fade/halftone: dots fade or shrink toward the bottom right. Menu bar templates are always flat.`,
+  Type.Object({ finish: Type.Union(FINISHES.map((f) => Type.Literal(f))) }),
+  async (args, api, context) => {
+    await editIcon(api, context, (icon) => ({ ...icon, finish: args.finish }));
+    return text(`Finish: ${args.finish}.`);
+  },
+);
+
+const setTile = tool(
+  "set_tile",
+  `Set the app icon tile behind the mark. shape: ${TILE_SHAPES.join(", ")} (squircle = Apple-like continuous corners; exports pick the right shape per platform anyway). from/to: background gradient colors (top-left → bottom-right). glow: a warm light behind the mark (#hex or null). rim: thin light edge. corner_dots: faint dot field in two corners fading toward the center (it recedes at small sizes). scale: share of the tile the mark's box takes (0.3–0.95).`,
+  Type.Object({
+    shape: Type.Optional(Type.Union(TILE_SHAPES.map((s) => Type.Literal(s)))),
+    from: Type.Optional(Type.String()),
+    to: Type.Optional(Type.String()),
+    glow: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    rim: Type.Optional(Type.Boolean()),
+    corner_dots: Type.Optional(Type.Boolean()),
+    scale: Type.Optional(Type.Number({ minimum: 0.3, maximum: 0.95 })),
+  }),
+  async (args, api, context) => {
+    for (const key of ["from", "to", "glow"] as const) {
+      const value = args[key];
+      if (typeof value === "string" && !isColor(value)) throw new Error(`${key}: ${value} is not a #hex color.`);
+    }
+    const icon = await editIcon(api, context, (icon) => ({
+      ...icon,
+      tile: {
+        ...icon.tile,
+        ...(args.shape !== undefined && { shape: args.shape }),
+        ...(args.from !== undefined && { from: args.from }),
+        ...(args.to !== undefined && { to: args.to }),
+        ...(args.glow !== undefined && { glow: args.glow }),
+        ...(args.rim !== undefined && { rim: args.rim }),
+        ...(args.corner_dots !== undefined && { cornerDots: args.corner_dots }),
+        ...(args.scale !== undefined && { scale: args.scale }),
+      },
+    }));
+    const t = icon.tile;
+    return text(`Tile: ${t.shape}, ${t.from} → ${t.to}, glow ${t.glow ?? "none"}, rim ${t.rim}, corner dots ${t.cornerDots}, mark scale ${t.scale}.`);
+  },
+);
+
+const rename = tool(
+  "rename",
+  "Name the icon (shown in the library and used for export file names). Name it as soon as you know what it is.",
+  Type.Object({ name: Type.String({ minLength: 1, maxLength: 60 }) }),
+  async (args, api, context) => {
+    await editIcon(api, context, (icon) => ({ ...icon, name: args.name.trim() }));
+    return text(`Named "${args.name.trim()}".`);
+  },
+);
+
+const setStyle = tool(
+  "set_style",
+  `Choose the icon's style: ${Object.values(STYLES).map((s) => `${s.id} (${s.summary})`).join("; ")}. Read the style's skill before designing in it.`,
+  Type.Object({ style: Type.Union(Object.keys(STYLES).map((s) => Type.Literal(s))) }),
+  async (args, api, context) => {
+    await editIcon(api, context, (icon) => ({ ...icon, style: args.style }));
+    return text(`Style: ${args.style}. Skill: ${STYLES[args.style]!.skill}.`);
+  },
+);
+
+const undo = tool("undo", "Undo the last change to the icon.", Type.Object({}), async (_args, api, context) => {
+  const icon = await api.commit(async (tx) => {
+    const doc = await tx.doc(IconDoc, api.conversationId);
+    const past = plain(doc.past);
+    const previous = past.pop();
+    if (!previous) throw new Error("Nothing to undo.");
+    doc.past = past;
+    doc.icon = previous;
+    return previous;
+  }, context);
+  return done(icon, "Undone.");
+});
+
+const preview = tool(
+  "preview",
+  `Look at the icon as PNGs. kinds: menubar (the glyph at true pixels for 16 and 18 pt at 1x and 2x: black template on a light bar, white on a dark bar, and the colored variant), tile (the app icon at 16–256 px on light and dark), construction (the mark large with grid points and outlines). Default: all three. Use it after every meaningful change and judge legibility at the smallest sizes.`,
+  Type.Object({
+    kinds: Type.Optional(Type.Array(Type.Union(PREVIEW_KINDS.map((k) => Type.Literal(k))), { minItems: 1 })),
+    points: Type.Optional(Type.Array(Type.Integer({ minimum: 8, maximum: 64 }), { description: "Menu bar sizes in pt. Default [16, 18].", maxItems: 4 })),
+  }),
+  async (args, api, context) => {
+    const icon = await readIcon(api, context);
+    if (icon.dots.length === 0) return text("The icon has no dots yet.");
+    const previews = renderPreviews(icon, args.kinds ?? PREVIEW_KINDS, args.points);
+    return {
+      output: previews.flatMap((p) => [
+        { type: "text" as const, text: p.caption },
+        { type: "image" as const, data: Buffer.from(p.png).toString("base64"), mimeType: "image/png" },
+      ]),
+      details: { previews: previews.map((p) => ({ kind: p.kind, caption: p.caption })) },
+    };
+  },
+  "safe",
+);
+
+export type ExportTarget = { dir: string };
+export const exportTarget: ExportTarget = { dir: "" };
+
+const exportIcon = tool(
+  "export",
+  "Build the export zip (macOS .icns, Windows .ico, iOS, Android adaptive, PWA/maskable, favicons, menu bar templates, source SVG and JSON). The user can also press the export button.",
+  Type.Object({}),
+  async (_args, api, context) => {
+    const icon = await readIcon(api, context);
+    if (icon.dots.length === 0) throw new Error("The icon has no dots yet.");
+    const { name, zip } = exportZip(icon);
+    const dir = join(exportTarget.dir, String(api.conversationId));
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, name), zip);
+    return {
+      ...text(`Exported ${name} (${Math.round(zip.length / 1024)} KB). The user can download it with the export button.`),
+      details: { download: `/api/icons/${api.conversationId}/export.zip` },
+    };
+  },
+  "safe",
+);
+
+const readSkillTool = tool(
+  "read_skill",
+  "Read a skill: design rules and platform requirements. Read the style's skill before designing and platform-icons before exporting for a specific platform.",
+  Type.Object({ name: Type.String() }),
+  async (args) => text(await readSkill(args.name)),
+  "safe",
+);
+
+const PREAMBLE = `You are anyicon: you design app icons with the user by chatting. Each conversation is one icon. You hold every control through your tools; the user sees a live preview next to the chat and has an export button.
+
+How to work:
+- Ask at most one short question when the request is truly ambiguous; otherwise start designing.
+- Read the skill of the icon's style before the first design step (read_skill), and follow its rules.
+- Build marks from straight-edged outlines (set_shape) with measured edge angles, then let the fill place the dots. Hand edits come after.
+- After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.
+- Name the icon early (rename).
+- Keep replies short: what you changed and what you saw. Don't dump coordinates unless asked.`;
+
+export const iconExtension = defineExtension({
+  name: "anyicon",
+  sections: [
+    section("preamble", () => PREAMBLE, { tag: false }),
+    section("styles", () => Object.values(STYLES).map((s) => `- ${s.id}: ${s.summary} (skill: ${s.skill})`).join("\n")),
+    section("skills", () => skillsPrompt()),
+  ],
+  tools: [
+    getIcon,
+    setStyle,
+    setGrid,
+    setShape,
+    removeShape,
+    fill,
+    addDots,
+    removeDots,
+    editDots,
+    addLine,
+    mirror,
+    center,
+    traceArtwork,
+    makeSmall,
+    setColors,
+    setFinish,
+    setTile,
+    rename,
+    undo,
+    preview,
+    exportIcon,
+    readSkillTool,
+  ],
+});
+
+export { styleOf };

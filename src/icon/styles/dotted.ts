@@ -1,0 +1,69 @@
+/** "dotted": a mark made only of round dots on a grid. No outline, no fill between dots (rule 6). */
+import { round } from "../geometry";
+import { FINISHES, type Dot, type Mark } from "../model";
+import type { MarkPaint, MarkSvg, Style } from "./index";
+
+type Painted = Dot & { opacity?: number };
+
+/** 0 at the top-left corner of the box, 1 at the bottom-right. */
+const diagonal = (dot: Dot, box: number) => Math.min(1, Math.max(0, (dot.x + dot.y) / (2 * box)));
+
+function circles(dots: readonly Painted[], fill: string): string {
+  return dots
+    .map(({ x, y, r, opacity }) => {
+      const alpha = opacity === undefined ? "" : ` opacity="${round(opacity)}"`;
+      return `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r)}" fill="${fill}"${alpha}/>`;
+    })
+    .join("");
+}
+
+/** All dots as one path, so a flat mark is a single shape (the shipped `boltPath`). */
+export function dotsPath(dots: readonly Dot[]): string {
+  return dots
+    .map(({ x, y, r }) => {
+      const radius = round(r);
+      return `M${round(x - r)} ${round(y)}a${radius} ${radius} 0 1 0 ${round(2 * r)} 0a${radius} ${radius} 0 1 0 ${round(-2 * r)} 0z`;
+    })
+    .join("");
+}
+
+function renderMark(mark: Mark, { color, accent, finish, id }: MarkPaint): MarkSvg {
+  const { box } = mark;
+  const dots: Painted[] = mark.dots.map((dot) => {
+    const at = diagonal(dot, box);
+    if (finish === "fade") return { ...dot, opacity: 1 - 0.85 * at };
+    if (finish === "halftone") return { ...dot, r: dot.r * (1.1 - 0.75 * at) };
+    return dot;
+  });
+  switch (finish) {
+    case "flat":
+      return { defs: "", body: `<path fill="${color}" d="${dotsPath(mark.dots)}"/>` };
+    case "gradient":
+      return {
+        defs: `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${box}"><stop stop-color="${accent}"/><stop offset=".45" stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity=".6"/></linearGradient>`,
+        body: circles(dots, `url(#${id}g)`),
+      };
+    case "glow":
+      return {
+        defs: `<filter id="${id}f" filterUnits="userSpaceOnUse" x="${-box / 2}" y="${-box / 2}" width="${box * 2}" height="${box * 2}"><feGaussianBlur stdDeviation="${round(box / 16)}"/></filter>`,
+        body: `<g filter="url(#${id}f)" opacity=".8">${circles(dots, color)}</g>${circles(dots, color)}`,
+      };
+    case "glass":
+      // Each dot is a small glass bead: a pale highlight at its top left, the color, then a translucent edge.
+      return {
+        defs: `<radialGradient id="${id}r" cx=".35" cy=".28" r=".8"><stop stop-color="${accent}"/><stop offset=".45" stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity=".55"/></radialGradient>`,
+        body: circles(dots, `url(#${id}r)`),
+      };
+    default:
+      return { defs: "", body: circles(dots, color) };
+  }
+}
+
+export const dotted: Style = {
+  id: "dotted",
+  name: "Dotted",
+  summary: "A mark built only from round dots on a grid, filled row by row inside straight-edged outlines.",
+  skill: "dotted-icons",
+  finishes: FINISHES,
+  renderMark,
+};
