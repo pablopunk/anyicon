@@ -74,7 +74,7 @@ function renderGroup(mark: Mark, { color, accent, finish, id }: MarkPaint): Mark
 
 export const dotted: Style = {
   id: "dotted",
-  name: "Dotted",
+  name: "Dots",
   summary: "A mark built only from round dots on a grid, filled row by row inside straight-edged outlines.",
   skill: "dotted-icons",
   finishes: FINISHES,

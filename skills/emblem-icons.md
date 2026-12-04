@@ -8,7 +8,7 @@ description: Design rules for the emblem styles ("solid-emblem" and "emblem", th
 An emblem mark is the outline itself, drawn as one solid body. Two styles share these rules and every `set_emblem`
 setting; they only start from different settings:
 - **Emblem** (`solid-emblem`): the badge alone, no texture. Bold and calm: app tiles, brand marks, simple shapes.
-- **Dotted emblem** (`emblem`): the same badge with a fine dot texture inside that catches the light. Richer and more
+- **Emblem & Dots** (`emblem`): the same badge with a fine dot texture inside that catches the light. Richer and more
   crafted; it bridges to the dotted style. Use it when the person wants dots but a solid, readable silhouette.
 
 Dots in the dotted emblem are a texture on the body, not the shape: the texture comes from the outlines when the icon

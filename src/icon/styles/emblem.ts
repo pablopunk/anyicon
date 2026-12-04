@@ -309,6 +309,6 @@ export const solidEmblem: Style = {
 export const dottedEmblem: Style = {
   ...family,
   id: "emblem",
-  name: "Dotted emblem",
+  name: "Emblem & Dots",
   summary: "The emblem badge with a fine dot texture inside that catches the light: dots as a surface on a solid shape.",
 };
