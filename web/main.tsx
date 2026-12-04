@@ -58,7 +58,8 @@ function Rail({ live, id, onCreate, onVariant, onDelete, onSettings }: {
       <div className="my-1 h-px w-6 bg-border" />
       <ul className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto py-1">
         {live.library?.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="relative flex w-full justify-center">
+            {item.id === id && <span aria-hidden="true" className="absolute top-1/2 left-0 h-6 w-1 -translate-y-1/2 rounded-r-full bg-primary" />}
             <ContextMenu>
               <Tooltip>
                 <ContextMenuTrigger asChild>
@@ -68,8 +69,8 @@ function Rail({ live, id, onCreate, onVariant, onDelete, onSettings }: {
                       aria-current={item.id === id}
                       aria-label={item.title}
                       className={cn(
-                        "grid size-11 place-items-center rounded-[0.9rem] ring-offset-2 ring-offset-background transition-all hover:scale-105",
-                        item.id === id ? "ring-2 ring-primary" : "opacity-80 hover:opacity-100",
+                        "grid size-11 place-items-center rounded-[0.9rem] transition-all hover:scale-105",
+                        item.id === id ? "drop-shadow-[0_6px_14px_var(--glow)]" : "opacity-55 saturate-50 hover:opacity-100 hover:saturate-100",
                       )}
                     >
                       {item.icon && item.icon.dots.length > 0 ? (
