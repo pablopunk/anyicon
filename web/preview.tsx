@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { hasMark, type Icon } from "../src/icon/model";
 import { iconSvg, type RenderOptions } from "../src/icon/render";
-import { isIconVersion } from "../src/icon/versions";
+import { iconVersionKey, isIconVersion, type IconHistory } from "../src/icon/versions";
 import { api, type LiveState } from "./live";
 
 /** The shared renderer, inline: the same SVG the exports are rasterized from. */
@@ -38,41 +38,42 @@ export function Preview({ live, id, title, busy, onRestore }: {
   onRestore: (entryId: number) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
-  const [older, setOlder] = useState<{ before: number; ids: number[] } | { before: number; error: string }>();
+  const [versions, setVersions] = useState<IconHistory>();
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ id: number; icon: Icon } | { id: number; error: string }>();
   const [historyRetry, setHistoryRetry] = useState(0);
   const [previewRetry, setPreviewRetry] = useState(0);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
-  const entries = live.openId === id ? live.view?.entries ?? [] : [];
-  const before = Number(entries[0]?.head ?? 0);
-  const latest = entries.findLast((entry) => ["pi.user", "pi.assistant", "pi.tool-result"].includes(entry.kind));
-  const currentVersion = !busy && latest && isIconVersion(latest) ? Number(latest.id) : null;
-  const olderIds = older?.before === before && "ids" in older ? older.ids : [];
-  const historyError = older?.before === before && "error" in older ? older.error : null;
-  const history = [
-    ...entries.filter(isIconVersion).map((entry) => Number(entry.id)).reverse(),
-    ...olderIds,
-  ].filter((entryId) => entryId !== currentVersion);
-  // Keep the choice anchored to the entry even when a new live version is added.
-  const entryId = selected !== currentVersion ? selected : null;
+  const currentIcon = live.openId === id ? live.icon : null;
+  const checkpoint = live.openId === id ? live.view?.entries.findLast(isIconVersion)?.id : undefined;
+  const matchesCurrent = useMemo(
+    () => !!currentIcon && !!versions?.latestIcon && iconVersionKey(currentIcon) === iconVersionKey(versions.latestIcon),
+    [currentIcon, versions],
+  );
+  const history = matchesCurrent ? versions?.ids.slice(1) ?? [] : versions?.ids ?? [];
+  const entryId = selected !== null && history.includes(selected) ? selected : null;
   const position = entryId === null ? 0 : history.indexOf(entryId) + 1;
   const historical = entryId !== null;
   const preview = saved?.id === entryId ? saved : undefined;
   const previewError = preview && "error" in preview ? preview.error : null;
-  const icon = historical ? (preview && "icon" in preview ? preview.icon : null) : live.openId === id ? live.icon : null;
+  const icon = historical ? (preview && "icon" in preview ? preview.icon : null) : currentIcon;
   const empty = !icon || !hasMark(icon);
 
   useEffect(() => {
-    if (before < 2) return;
+    if (checkpoint === undefined && !live.synced) return;
     let active = true;
-    api<number[]>(`/api/icons/${id}/versions?before=${before}`).then(
-      (ids) => { if (active) setOlder({ before, ids }); },
-      (error: Error) => { if (active) setOlder({ before, error: error.message }); },
+    api<IconHistory>(`/api/icons/${id}/versions`).then(
+      (history) => {
+        if (!active) return;
+        setVersions(history);
+        setHistoryError(null);
+      },
+      (error: Error) => { if (active) setHistoryError(error.message); },
     );
     return () => { active = false; };
-  }, [before, id, historyRetry]);
+  }, [checkpoint, id, historyRetry, live.synced]);
 
   useEffect(() => {
     if (entryId === null) return;
@@ -164,7 +165,7 @@ export function Preview({ live, id, title, busy, onRestore }: {
       {historyError && (
         <div className="mb-4 text-center">
           <p role="alert" className="text-sm text-destructive">{historyError}</p>
-          <Button variant="ghost" size="sm" onClick={() => { setOlder(undefined); setHistoryRetry((count) => count + 1); }}>Retry older versions</Button>
+          <Button variant="ghost" size="sm" onClick={() => { setHistoryError(null); setHistoryRetry((count) => count + 1); }}>Retry older versions</Button>
         </div>
       )}
       {restoreError && <p role="alert" className="mb-4 text-center text-sm text-destructive">{restoreError}</p>}

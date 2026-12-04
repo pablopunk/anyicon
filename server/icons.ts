@@ -1,7 +1,7 @@
 /** Conversations as icons: create, fork into variants, send, stop, delete. The only module besides `harness.ts` that talks to Pi Durable. */
 import type { Conversation, ConversationId, Cursor, EntryId, Harness } from "@earendil-works/pi-durable";
 import { blankIcon } from "../src/icon/model";
-import { isIconVersion } from "../src/icon/versions";
+import { iconVersionKey, isIconVersion, type IconHistory } from "../src/icon/versions";
 import { IconDoc, LibraryDoc, type LibraryItem, plain } from "./docs";
 import { BACKGROUND, type ModelChoice } from "./harness";
 
@@ -78,19 +78,28 @@ export function createIcons(harness: Harness) {
     /** A variant starts with the icon as it was at the chosen entry. */
     fork,
 
-    /** Include versions that predate the active transcript after context compaction. */
-    async versions(id: number, before: number): Promise<number[]> {
+    /** Keep the first checkpoint for each consecutive icon state, including compacted history. */
+    async versions(id: number): Promise<IconHistory> {
       const target = await conversation(id);
-      const versions: number[] = [];
+      const ids: number[] = [];
+      let latestIcon: IconHistory["latestIcon"] = null;
+      let previousKey = iconVersionKey(blankIcon());
       let cursor: Cursor | undefined;
       do {
-        const page = await target.entries({ maxEntryId: (before - 1) as EntryId }, 100, cursor, BACKGROUND);
+        const page = await target.entries({ order: "ascending" }, 100, cursor, BACKGROUND);
         for (const entry of page.items) {
-          if (isIconVersion(entry)) versions.push(Number(entry.id));
+          if (!isIconVersion(entry)) continue;
+          const state = await harness.snapshotAsOf(IconDoc, target.id, entry.id, BACKGROUND);
+          if (!state) continue;
+          const key = iconVersionKey(state.icon);
+          if (key === previousKey) continue;
+          ids.push(Number(entry.id));
+          latestIcon = plain(state.icon);
+          previousKey = key;
         }
-        cursor = page.next ?? undefined;
+        cursor = page.next;
       } while (cursor);
-      return versions;
+      return { ids: ids.reverse(), latestIcon };
     },
 
     async versionIcon(id: number, entryId: number) {
