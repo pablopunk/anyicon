@@ -45,7 +45,9 @@ export function Settings({ settings, onClose }: { settings: ReturnType<typeof us
   return (
     <div className="overlay" onClick={onClose}>
       <dialog open className="settings" onClick={(e) => e.stopPropagation()} aria-label="Settings">
-        <h2>Settings</h2>
+        <header className="dialog-header">
+          <h2>Settings</h2>
+        </header>
         <label>
           Model
           <select value={current ? key(current) : ""} onChange={(e) => void choose(e.target.value)}>
@@ -87,14 +89,14 @@ export function Settings({ settings, onClose }: { settings: ReturnType<typeof us
               ))}
             </select>
             <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="API key" aria-label="API key" />
-            <button type="button" onClick={() => void saveKey()} disabled={!provider}>
+            <button type="button" className="btn" onClick={() => void saveKey()} disabled={!provider}>
               {apiKey ? "Save" : "Remove"}
             </button>
           </div>
           {error && <p className="tool-error">{error}</p>}
         </fieldset>
         <div className="dialog-actions">
-          <button type="button" className="primary" onClick={onClose}>
+          <button type="button" className="btn primary" onClick={onClose}>
             Done
           </button>
         </div>

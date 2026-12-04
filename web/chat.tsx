@@ -87,8 +87,8 @@ function Entry({ entry, onBranch, last }: { entry: EntryRecord; onBranch: (entry
           <div className="msg assistant">
             {text}
             {!last && (
-              <button type="button" className="branch" onClick={() => onBranch(Number(entry.id))} title="Start a variant of the icon from this point">
-                ⑂ variant from here
+              <button type="button" className="btn ghost small branch" onClick={() => onBranch(Number(entry.id))} title="Start a variant of the icon from this point">
+                Variant from here
               </button>
             )}
           </div>
@@ -114,7 +114,16 @@ function Entry({ entry, onBranch, last }: { entry: EntryRecord; onBranch: (entry
   return null;
 }
 
-export function Chat({ id, live, onBranch }: { id: number; live: LiveState; onBranch: (entryId: number) => void }) {
+type ChatProps = {
+  id: number;
+  title: string;
+  live: LiveState;
+  onBranch: (entryId: number) => void;
+  onVariant: () => void;
+  onDelete: () => void;
+};
+
+export function Chat({ id, title, live, onBranch, onVariant, onDelete }: ChatProps) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -161,8 +170,20 @@ export function Chat({ id, live, onBranch }: { id: number; live: LiveState; onBr
   const running = liveDoc?.tools?.filter((t) => t.status !== "done") ?? [];
 
   return (
-    <main className="chat">
+    <main className="pane chat">
+      <header className="pane-header">
+        <h2>{title}</h2>
+        <div className="header-actions">
+          <button type="button" className="btn ghost" onClick={onVariant} title="Fork this chat into a variant of the icon">
+            Variant
+          </button>
+          <button type="button" className="btn ghost" onClick={onDelete} title="Delete this icon">
+            Delete
+          </button>
+        </div>
+      </header>
       <div className="log" ref={scroller}>
+        <div className="thread">
         {entries.length === 0 && pending.length === 0 && (
           <div className="hint">
             <p>What should the icon be?</p>
@@ -192,8 +213,10 @@ export function Chat({ id, live, onBranch }: { id: number; live: LiveState; onBr
           </div>
         )}
         {(error ?? live.error) && <div className="tool-error">{error ?? live.error}</div>}
+        </div>
       </div>
       <form className="composer" onSubmit={submit}>
+        <div className="input-box">
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -203,14 +226,15 @@ export function Chat({ id, live, onBranch }: { id: number; live: LiveState; onBr
           autoFocus
         />
         {busy ? (
-          <button type="button" onClick={() => void api(`/api/icons/${id}/stop`, "POST")}>
+          <button type="button" className="btn" onClick={() => void api(`/api/icons/${id}/stop`, "POST")}>
             Stop
           </button>
         ) : (
-          <button type="submit" className="primary" disabled={!draft.trim()}>
+          <button type="submit" className="btn primary" disabled={!draft.trim()}>
             Send
           </button>
         )}
+        </div>
       </form>
     </main>
   );

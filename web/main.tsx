@@ -50,36 +50,41 @@ function App() {
   return (
     <div className="app">
       <nav className="library" aria-label="Icons">
-        <button type="button" className="new" onClick={create} title="New icon">
-          +
+        <button type="button" className="btn ghost tile-button" onClick={create} title="New icon" aria-label="New icon">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
         </button>
         <ul>
           {live.library?.map((item) => (
             <li key={item.id}>
               <a href={`#/icon/${item.id}`} aria-current={item.id === id} title={item.title}>
-                {item.icon && item.icon.dots.length > 0 ? <IconImage icon={item.icon} size={44} /> : <span className="empty" />}
-                <span className="name">{item.title}</span>
+                {item.icon && item.icon.dots.length > 0 ? <IconImage icon={item.icon} size={40} /> : <span className="empty" />}
               </a>
             </li>
           ))}
         </ul>
-        <button type="button" className="gear" onClick={() => setShowSettings(true)} title="Settings">
-          ⚙
+        <button type="button" className="btn ghost tile-button" onClick={() => setShowSettings(true)} title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4">
+            <circle cx="8" cy="8" r="2.2" />
+            <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" strokeLinecap="round" />
+          </svg>
         </button>
       </nav>
       {id === null || !open ? (
-        <main className="welcome">
+        <main className="pane welcome">
+          <img src="/favicon.svg" width="56" height="56" alt="" />
           <h1>anyicon</h1>
-          <p>Describe an icon and design it together with the AI. Each chat is one icon.</p>
-          <button type="button" className="primary" onClick={create}>
+          <p className="muted">Describe an icon and design it together with the AI. Each chat is one icon.</p>
+          <button type="button" className="btn primary" onClick={create}>
             New icon
           </button>
           {live.library === null && <p className="muted">Connecting…</p>}
         </main>
       ) : (
         <>
-          <Chat id={id} live={live} onBranch={(entryId) => variant(entryId)} />
-          <Preview icon={live.icon} id={id} onVariant={() => variant()} onDelete={remove} />
+          <Chat id={id} title={open.title} live={live} onBranch={(entryId) => variant(entryId)} onVariant={() => variant()} onDelete={remove} />
+          <Preview icon={live.icon} id={id} />
         </>
       )}
       {error && (
