@@ -89,6 +89,52 @@ describe("the agent builds an icon with its tools", () => {
     expect((await harness.snapshot(IconDoc, early as ConversationId, BACKGROUND))?.icon.dots).toHaveLength(0);
   });
 
+  it("restores an earlier icon and continues from its saved conversation", async () => {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("rename", { name: "First" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("First version.")),
+      fauxAssistantMessage([fauxToolCall("rename", { name: "Second" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Second version.")),
+      (context) => {
+        expect(JSON.stringify(context.messages)).not.toContain("Make a second version");
+        return fauxAssistantMessage(fauxText("Continued from the first version."));
+      },
+    ]);
+    const id = await icons.create(agent, "account:test");
+    const source = (await harness.conversation(id as ConversationId, BACKGROUND))!;
+    await icons.send(agent, id, "Make a first version", "version-1");
+    await source.waitForIdle(BACKGROUND);
+    const first = await icons.icon(id);
+    const entries = (await source.entries({ order: "ascending" }, 20, undefined, BACKGROUND)).items;
+    const checkpoint = entries.filter((entry) => entry.kind === "pi.assistant").at(-1)!;
+
+    await icons.send(agent, id, "Make a second version", "version-2");
+    await source.waitForIdle(BACKGROUND);
+    const after = (await source.entries({ order: "descending" }, 20, undefined, BACKGROUND)).items;
+    const secondPrompt = after.find((entry) => entry.kind === "pi.user")!;
+    await source.submit({ type: "write", entry: { kind: "pi.compaction", head: secondPrompt.id } }, BACKGROUND);
+    expect((await source.context(BACKGROUND)).entries.some((entry) => entry.id === checkpoint.id)).toBe(false);
+    expect(await icons.versions(id, Number(secondPrompt.id))).toEqual([Number(checkpoint.id)]);
+    expect(await icons.versionIcon(id, Number(checkpoint.id))).toEqual(first);
+
+    await expect(icons.restore(agent, "account:test", id, Number(entries.find((entry) => entry.kind === "pi.user")!.id)))
+      .rejects.toThrow("No such icon version.");
+
+    const restored = await icons.restore(agent, "account:test", id, Number(checkpoint.id));
+    expect(await icons.icon(restored)).toEqual(first);
+    expect((await icons.icon(id)).name).toBe("Second");
+    const target = (await harness.conversation(restored as ConversationId, BACKGROUND))!;
+    expect((await target.context(BACKGROUND)).entries.map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id));
+    await icons.send(agent, restored, "Continue here", "version-3");
+    await target.waitForIdle(BACKGROUND);
+    const continued = (await target.context(BACKGROUND)).messages.at(-1);
+    expect(continued?.content).toEqual([fauxText("Continued from the first version.")]);
+
+    expect(await icons.versionIcon(restored, Number(checkpoint.id))).toEqual(first);
+    const restoredAgain = await icons.restore(agent, "account:test", restored, Number(checkpoint.id));
+    expect(await icons.icon(restoredAgain)).toEqual(first);
+  });
+
   it("paints dots their own colors and keeps them through refills", async () => {
     const TEAL = "#14b8a6";
     faux.setResponses([
