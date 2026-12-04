@@ -1,0 +1,66 @@
+---
+name: emblem-icons
+description: Design rules for the "emblem" style — a solid shape with round corners, a light rim, a drop shadow and a fine dot texture inside. Read before designing any emblem mark.
+---
+
+# Emblem icons
+
+An emblem mark is the outline itself, drawn as one solid body. Dots are a texture on the body, not the shape: the
+texture comes from the outlines when the icon is drawn. The mark's own dots (from `fill`, `add_dots`, …) are not drawn
+in this style, so don't use the dot tools here.
+
+The look, from outside in: a soft drop shadow; a rim lit by the way each edge faces (cream on edges facing up and
+left, the `edge` color across, deeper copper on edges facing down and right, turning smoothly round the corners); the
+body, a diagonal gradient of the mark color, sunk below the rim (shaded under the lit edges, catching light along the
+far ones); and the dot texture on top, pale gold, one size, its alpha in soft bands.
+
+Light always comes from the top left, so give the mark edges that face several ways: a shape with only flat and upright
+edges gets flatter lighting.
+
+## 1. Outlines are the mark
+Draw every part with `set_shape`, measuring edge angles and deriving corners from them, as in the dotted style. Shapes
+with `op: "add"` merge into one body; `op: "cut"` punches holes (the rim runs around the hole too).
+
+The outline you give is the **core**: the drawn mark grows by `radius + rim` on every side, with round corners. So keep
+the core that much inside where you want the outer edge, about 1.2 units on a 32 box with the defaults. Sharp tips
+get rounded and come out shorter; extend them a little.
+
+## 2. Proportions that work (32-unit box)
+- `radius` 0.4–0.6: soft corners that still read as straight-edged. Above 1 the mark turns blobby.
+- `rim` 0.6–0.9: about 1/40 of the mark's height. Thicker reads as a cartoon outline.
+- `texture` 0.55–0.7 with `texture_dot` 0.55–0.65: fine enough to read as a surface, not as dots. Coarser than 1
+  starts to look like the dotted style; at that point use the dotted style.
+- `shadow` 0.4–0.7.
+- Tile `scale` 0.65–0.75: emblems want more air than dotted marks because of the rim and shadow.
+
+## 3. Texture: dots that catch light
+The texture should read as a surface catching light, not as a pattern. Keep the dots one size and change only their
+alpha: alpha changes read as light, size changes read as a halftone print. The defaults are the look that works:
+
+- `texture_alpha` [1, 0.25, 0.9, 0.15] along `texture_angle` −40: soft bands across the mark, perpendicular to a
+  bolt's main slant. Point the angle across the mark's main diagonal edges (their angle − 90) so the bands run with
+  them. Two stops ([1, 0.3]) give one calm fade; four give a livelier, metallic surface. Keep the brightest stop at the
+  light (top left) and let the last one nearly vanish.
+- `texture_light` 0.6–0.9: dots brightest just inside edges that face the light and fading inside the edges that face
+  away. This is what makes each arm of a shape look lit on its own; at 0 the bands ignore the shape.
+- `texture_shrink` 0 by default. Use it (0.3–0.6) only for a deliberate halftone look, and then lower the light.
+- No texture (`texture: 0`) suits plain, bold emblems; it also helps busy outlines with many small parts.
+
+## 4. Color
+Three colors carry it, all warm or all cool together:
+- `colors.mark`: the body, a mid-tone (copper `#A5602A`). The gradient lightens it toward the accent and darkens it
+  toward the bottom right on its own: pick the middle tone.
+- `emblem.edge`: the rim, lighter and more saturated than the body (gold `#E9B86A`).
+- `colors.accent`: the light: the rim's top-left highlight, the texture, the tile's corner dots and tile rim (pale gold
+  `#FFE7B0`).
+
+A dark tile (`from`/`to` two dark tones of the same hue, `glow` slightly lighter) makes the rim glow. The tile's
+`corner_dots` echo the texture: keep them on.
+
+## 5. Finishes
+`gradient` (default), `glass` (adds a sheen on the top of the body), `glow` (a halo in the edge color behind the mark),
+`flat` (rim and body in solid color, no texture). Menu bar templates are always the plain silhouette.
+
+## 6. Small sizes
+The texture is dropped by itself when its dots would be under about a pixel, and the rim keeps at least a pixel. The
+silhouette must carry the mark at 16 px: check the menu bar preview. No small mark is needed.

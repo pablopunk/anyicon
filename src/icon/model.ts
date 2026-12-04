@@ -55,7 +55,55 @@ export type Icon = Mark & {
   tile: Tile;
   /** Edge angles the icon is built from, in degrees (0 flat, 90 upright); lines snap to them. */
   angles: number[];
+  /** Settings of the "emblem" style. Missing on older icons: `emblemOf` fills in the defaults. */
+  emblem?: Emblem;
 };
+
+/**
+ * The "emblem" style: the shapes drawn solid, with a rim, a drop shadow and a fine dot texture inside. Lengths are
+ * mark units (the full mark's box).
+ */
+export type Emblem = {
+  /** Corner rounding: how far the shapes grow, with round corners, before the rim. */
+  radius: number;
+  /** Rim width around the body. 0 for none. */
+  rim: number;
+  /** The rim's main color; it lightens toward the accent at the top left. */
+  edge: string;
+  /** Drop shadow strength, 0–1. */
+  shadow: number;
+  /** Spacing of the dot texture inside the body. 0 for none. */
+  texture: number;
+  /** Texture dot diameter as a share of its spacing. */
+  textureDot: number;
+  /** The texture's alpha: 2–6 stops (0–1) spread evenly across the mark along `textureAngle`. */
+  textureAlpha: number[];
+  /** The direction the alpha stops (and the shrink) run, in degrees: 0 right, 90 up, -45 toward the bottom right. */
+  textureAngle: number;
+  /** How much the dots shrink along `textureAngle`, 0 (one size) to 1. */
+  textureShrink: number;
+  /** How much the texture follows the edges' light, 0–1: brighter inside edges that face the light, dimmer inside the
+   * ones facing away. */
+  textureLight: number;
+};
+
+export const EMBLEM_DEFAULTS: Emblem = {
+  radius: 0.45,
+  rim: 0.7,
+  edge: "#E9B86A",
+  shadow: 0.6,
+  texture: 0.62,
+  textureDot: 0.6,
+  textureAlpha: [1, 0.25, 0.9, 0.15],
+  textureAngle: -40,
+  textureShrink: 0,
+  textureLight: 0.8,
+};
+
+export const emblemOf = (icon: Pick<Icon, "emblem">): Emblem => ({ ...EMBLEM_DEFAULTS, ...icon.emblem });
+
+/** Whether there is anything to draw yet: dots, or (for shape-drawn styles) an outline. */
+export const hasMark = (icon: Icon): boolean => icon.dots.length > 0 || (icon.style !== "dotted" && icon.shapes.some((s) => s.op === "add"));
 
 export const PALETTE = {
   espresso: "#20170F",

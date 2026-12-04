@@ -4,6 +4,7 @@
  */
 import type { Finish, Icon, Mark } from "../model";
 import { dotted } from "./dotted";
+import { emblem } from "./emblem";
 
 export type MarkPaint = {
   color: string;
@@ -13,6 +14,8 @@ export type MarkPaint = {
   id: string;
   /** One color for every dot, ignoring per-dot colors (templates, monochrome sources). */
   uniform?: boolean;
+  /** The mark's size on screen in pixels, when known: styles drop detail that would blur. */
+  pixels?: number;
 };
 
 /** SVG for a mark in its own `box` units: `defs` go in `<defs>`, `body` is drawn. */
@@ -29,7 +32,7 @@ export type Style = {
   renderMark(mark: Mark, paint: MarkPaint, icon: Icon): MarkSvg;
 };
 
-export const STYLES: Record<string, Style> = { [dotted.id]: dotted };
+export const STYLES: Record<string, Style> = { [dotted.id]: dotted, [emblem.id]: emblem };
 
 export function styleOf(icon: Pick<Icon, "style">): Style {
   return STYLES[icon.style] ?? dotted;

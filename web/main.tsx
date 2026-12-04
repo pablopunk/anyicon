@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { hasMark } from "../src/icon/model";
 import { Chat, Composer, STARTERS } from "./chat";
 import { api, type LiveState, openIcon, prefetch, reportPage, useLive } from "./live";
 import { IconImage, Preview } from "./preview";
@@ -88,7 +89,7 @@ function Rail({ live, id, onVariant, onDelete, onSettings }: {
                         item.id === id ? "drop-shadow-[0_6px_14px_var(--glow)]" : "opacity-55 saturate-50 hover:opacity-100 hover:saturate-100",
                       )}
                     >
-                      {item.icon && item.icon.dots.length > 0 ? (
+                      {item.icon && hasMark(item.icon) ? (
                         <IconImage icon={item.icon} size={44} variant="full" />
                       ) : (
                         <span className="size-11 rounded-[0.9rem] border border-dashed bg-muted/50" />
