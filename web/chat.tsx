@@ -3,7 +3,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { api, type LiveState } from "./live";
 
 type Part = { type: string; text?: string; thinking?: string; name?: string; arguments?: Record<string, unknown>; data?: string; mimeType?: string };
-type Message = { role: string; content: string | Part[]; toolName?: string; isError?: boolean };
+type Message = { role: string; content: string | Part[]; toolName?: string; isError?: boolean; stopReason?: string; errorMessage?: string };
 
 const TOOL_LABELS: Record<string, string> = {
   get_icon: "Read the icon",
@@ -45,8 +45,11 @@ function ToolChip({ part }: { part: Part }) {
   );
 }
 
+const failed = (message: Message | undefined) => message?.stopReason === "error" && !!message.errorMessage;
 const toolsOnly = (entry: EntryRecord) =>
-  entry.kind === "pi.assistant" && !partsOf(entry.model?.[0] as Message).some((p) => p.type === "text" && p.text?.trim());
+  entry.kind === "pi.assistant" &&
+  !failed(entry.model?.[0] as Message) &&
+  !partsOf(entry.model?.[0] as Message).some((p) => p.type === "text" && p.text?.trim());
 const silent = (entry: EntryRecord) =>
   entry.kind === "pi.tool-result" && !(entry.model?.[0] as Message | undefined)?.isError && !partsOf(entry.model?.[0] as Message).some((p) => p.type === "image");
 
@@ -62,6 +65,16 @@ function groups(entries: readonly EntryRecord[]): (EntryRecord | EntryRecord[])[
     } else out.push(entry);
   }
   return out;
+}
+
+/** Provider errors arrive as "<provider> API error (400): {json}"; show the JSON's message when there is one. */
+function readableError(text: string): string {
+  const json = text.slice(text.indexOf("{"));
+  try {
+    return (JSON.parse(json) as { message?: string }).message ?? text;
+  } catch {
+    return text;
+  }
 }
 
 function Entry({ entry, onBranch, last }: { entry: EntryRecord; onBranch: (entryId: number) => void; last: boolean }) {
@@ -93,6 +106,7 @@ function Entry({ entry, onBranch, last }: { entry: EntryRecord; onBranch: (entry
             )}
           </div>
         )}
+        {failed(message) && <div className="tool-error">The model couldn't answer: {readableError(message!.errorMessage!)}</div>}
       </>
     );
   }

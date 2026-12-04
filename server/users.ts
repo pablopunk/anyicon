@@ -28,9 +28,15 @@ type Login = { authUrl: string; paste(url: string): void; cancel(): void; done: 
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
 
-function chatgptProvider(id: string): Provider {
+/**
+ * An account's own copy of pi-ai's OpenAI provider. Models are listed and routed under the account's id, so auth
+ * resolves to its sign-in; requests go out as "openai", because that is how pi-ai's Responses API recognizes a
+ * Sign in with ChatGPT token and leaves out what subscriptions reject (configuration_update items, cache fields).
+ */
+export function chatgptProvider(id: string): Provider {
   const base = openaiProvider() as Provider;
   const own = <M extends { provider: string }>(model: M): M => ({ ...model, provider: id });
+  const asOpenAI = <M extends { provider: string }>(model: M): M => ({ ...model, provider: "openai" });
   return {
     ...base,
     id,
@@ -38,6 +44,8 @@ function chatgptProvider(id: string): Provider {
     auth: { oauth: base.auth.oauth! },
     getModels: () => base.getModels().map(own),
     getAllModels: () => (base.getAllModels?.() ?? base.getModels()).map(own),
+    stream: (model, context, options) => base.stream(asOpenAI(model), context, options),
+    streamSimple: (model, context, options) => base.streamSimple(asOpenAI(model), context, options),
   };
 }
 
