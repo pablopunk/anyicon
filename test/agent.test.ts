@@ -93,6 +93,7 @@ describe("the agent builds an icon with its tools", () => {
     faux.setResponses([
       fauxAssistantMessage([fauxToolCall("rename", { name: "First" })], { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxText("First version.")),
+      fauxAssistantMessage(fauxText("I can suggest another style.")),
       fauxAssistantMessage([fauxToolCall("rename", { name: "Second" })], { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxText("Second version.")),
       (context) => {
@@ -108,13 +109,21 @@ describe("the agent builds an icon with its tools", () => {
     const entries = (await source.entries({ order: "ascending" }, 20, undefined, BACKGROUND)).items;
     const checkpoint = entries.filter((entry) => entry.kind === "pi.assistant").at(-1)!;
 
+    await icons.send(agent, id, "What other styles are available?", "version-discussion");
+    await source.waitForIdle(BACKGROUND);
+    expect(await icons.versions(id)).toEqual({ ids: [Number(checkpoint.id)], latestIcon: first });
+
     await icons.send(agent, id, "Make a second version", "version-2");
     await source.waitForIdle(BACKGROUND);
     const after = (await source.entries({ order: "descending" }, 20, undefined, BACKGROUND)).items;
     const secondPrompt = after.find((entry) => entry.kind === "pi.user")!;
     await source.submit({ type: "write", entry: { kind: "pi.compaction", head: secondPrompt.id } }, BACKGROUND);
     expect((await source.context(BACKGROUND)).entries.some((entry) => entry.id === checkpoint.id)).toBe(false);
-    expect(await icons.versions(id, Number(secondPrompt.id))).toEqual([Number(checkpoint.id)]);
+    const secondCheckpoint = after.find((entry) => entry.kind === "pi.assistant")!;
+    expect(await icons.versions(id)).toEqual({
+      ids: [Number(secondCheckpoint.id), Number(checkpoint.id)],
+      latestIcon: await icons.icon(id),
+    });
     expect(await icons.versionIcon(id, Number(checkpoint.id))).toEqual(first);
 
     await expect(icons.restore(agent, "account:test", id, Number(entries.find((entry) => entry.kind === "pi.user")!.id)))

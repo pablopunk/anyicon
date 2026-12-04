@@ -138,11 +138,7 @@ export function createApi(deps: Deps) {
       track("stopped", "/icon");
       return send(response, 200, { ok: true });
     }
-    if (action === "versions" && method === "GET") {
-      const before = Number(new URL(request.url ?? "/", "http://localhost").searchParams.get("before"));
-      if (!Number.isSafeInteger(before) || before < 2) throw new HttpError(400, "Invalid version boundary.");
-      return send(response, 200, await icons.versions(id, before));
-    }
+    if (action === "versions" && method === "GET") return send(response, 200, await icons.versions(id));
     if (action === "version" && method === "GET") {
       const entryId = Number(new URL(request.url ?? "/", "http://localhost").searchParams.get("entryId"));
       if (!Number.isSafeInteger(entryId) || entryId < 1) throw new HttpError(400, "Invalid icon version.");
