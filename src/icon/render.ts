@@ -118,7 +118,7 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
     parts.push(`<g clip-path="url(#${id}c)">${inner.join("")}</g>`);
     if (glassEdge) {
       defs.push(
-        `<linearGradient id="${id}m" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff" stop-opacity=".55"/><stop offset=".4" stop-color="#fff" stop-opacity=".18"/><stop offset=".65" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient>`,
+        `<linearGradient id="${id}m" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${icon.colors.accent}" stop-opacity=".55"/><stop offset=".4" stop-color="${icon.colors.accent}" stop-opacity=".18"/><stop offset=".65" stop-color="${icon.colors.accent}" stop-opacity=".06"/><stop offset="1" stop-color="${icon.colors.accent}" stop-opacity=".35"/></linearGradient>`,
       );
       const rimWidth = round(Math.max(0.8, size ? 100 / size : 0.8) * 1.2, 2);
       const r = rimWidth / 2;
@@ -134,7 +134,7 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
     const finish = options.color ? "flat" : (options.finish ?? icon.finish);
     const painted = styleOf(icon).renderMark(
       mark,
-      { color: options.color ?? icon.colors.mark, accent: icon.colors.accent, finish, id, uniform: options.color !== undefined },
+      { color: options.color ?? icon.colors.mark, accent: icon.colors.accent, finish, id, uniform: options.color !== undefined, pixels: markPixels },
       icon,
     );
     const scale = (100 * markScale) / mark.box;

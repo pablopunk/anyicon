@@ -40,7 +40,8 @@ src/icon/        pure, shared by server and browser
   geometry.ts    outlines (corners, edge angles), crossings, row fill, lines, mirror, fit
   render.ts      iconSvg(icon, target) → SVG string: mark / small mark / tile / template
   styles/        style registry; each style renders the mark and brings its own skill
-    dotted.ts
+    dotted.ts    marks made only of dots on a grid
+    emblem.ts    the outlines as one solid body: rim, shadow, gradient, dot texture inside
 server/
   main.ts        http + ws server, serves the built web app
   harness.ts     openAgentHarness(), models, settings, credentials (tau's open.ts pattern)

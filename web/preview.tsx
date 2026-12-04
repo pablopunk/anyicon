@@ -2,7 +2,7 @@ import { DownloadIcon } from "lucide-react";
 import { memo, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Icon } from "../src/icon/model";
+import { hasMark, type Icon } from "../src/icon/model";
 import { iconSvg, type RenderOptions } from "../src/icon/render";
 
 /** The shared renderer, inline: the same SVG the exports are rasterized from. */
@@ -29,7 +29,7 @@ function MenuBar({ icon, tone }: { icon: Icon; tone: "light" | "dark" }) {
 const Caption = ({ children }: { children: string }) => <span className="text-[0.6875rem] text-muted-foreground uppercase tracking-wider">{children}</span>;
 
 export function Preview({ icon, id, title, busy }: { icon: Icon | null; id: number; title: string; busy: boolean }) {
-  const empty = !icon || icon.dots.length === 0;
+  const empty = !icon || !hasMark(icon);
   // A new key per change replays the reveal, so every edit lands visibly.
   const version = useMemo(() => (icon ? JSON.stringify(icon).length + icon.dots.length * 7919 : 0), [icon]);
   return (

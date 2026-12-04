@@ -26,7 +26,7 @@ import {
   type Step,
   traceCoverage,
 } from "../src/icon/geometry";
-import { FINISHES, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
+import { emblemOf, FINISHES, hasMark, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
 import { IconDoc, LibraryDoc, plain } from "./docs";
 import { exportZip } from "./export";
@@ -137,6 +137,11 @@ function keepColors(dots: Mark["dots"], old: readonly Mark["dots"][number][], re
   });
 }
 
+function emblemLine(icon: Icon): string {
+  const e = emblemOf(icon);
+  return `emblem: radius ${e.radius}, rim ${e.rim} ${e.edge}, shadow ${e.shadow}, texture ${e.texture || "none"} (dot ${e.textureDot} of it, alpha ${e.textureAlpha.join("→")} at ${e.textureAngle}°, shrink ${e.textureShrink}, follows light ${e.textureLight}); the dots above are not drawn in this style`;
+}
+
 function iconReport(icon: Icon, withDots: boolean): string {
   const lines = [
     `"${icon.name}" style ${icon.style}, finish ${icon.finish}`,
@@ -145,6 +150,7 @@ function iconReport(icon: Icon, withDots: boolean): string {
     `angles: ${icon.angles.join("°, ") || "none"}${icon.angles.length ? "°" : ""}`,
     `colors: mark ${icon.colors.mark}, accent ${icon.colors.accent}, menu bar ${icon.colors.menubar}`,
     dotColors(icon),
+    ...(icon.style === "emblem" ? [emblemLine(icon)] : []),
     `tile: ${icon.tile.shape}, ${icon.tile.from} → ${icon.tile.to}, glow ${icon.tile.glow ?? "none"}, rim ${icon.tile.rim}, corner dots ${icon.tile.cornerDots}, mark scale ${icon.tile.scale}`,
   ];
   for (const shape of icon.shapes) {
@@ -628,8 +634,10 @@ const setFinish = tool(
   `Set how the mark is painted on the tile and in color previews: ${FINISHES.join(", ")}. glass: each dot a small glass bead with a pale highlight; gradient: accent at the top fading to the mark color; glow: a soft halo; fade/halftone: dots fade or shrink toward the bottom right. Menu bar templates are always flat.`,
   Type.Object({ finish: Type.Union(FINISHES.map((f) => Type.Literal(f))) }),
   async (args, api, context) => {
-    await editIcon(api, context, (icon) => ({ ...icon, finish: args.finish }));
-    return text(`Finish: ${args.finish}.`);
+    const icon = await editIcon(api, context, (icon) => ({ ...icon, finish: args.finish }));
+    const style = styleOf(icon);
+    const note = style.finishes.includes(args.finish) ? "" : ` The ${style.id} style doesn't use it; its finishes: ${style.finishes.join(", ")}.`;
+    return text(`Finish: ${args.finish}.${note}`);
   },
 );
 
@@ -665,6 +673,33 @@ const setTile = tool(
     }));
     const t = icon.tile;
     return text(`Tile: ${t.shape}, ${t.from} → ${t.to}, glow ${t.glow ?? "none"}, rim ${t.rim}, corner dots ${t.cornerDots}, mark scale ${t.scale}.`);
+  },
+);
+
+const setEmblem = tool(
+  "set_emblem",
+  "Settings of the emblem style (lengths in mark units of the full box). radius: corner rounding, the shapes grow this much with round corners. rim: width of the light rim around the body (0 for none); edge: its #hex color, lightening toward the accent at the top left. shadow: drop shadow strength 0–1. texture: spacing of the fine dot texture inside the body (0 for none; about 0.6 on a 32 box); texture_dot: dot diameter as a share of that spacing. texture_alpha: 2–6 alpha stops (0–1) spread evenly across the mark along texture_angle (degrees: 0 right, 90 up, -45 toward the bottom right), e.g. [1, 0.3] fades away from the light, [1, 0.35, 0.9, 0.3] makes bands. texture_shrink: how much the dots shrink along the same direction (0 one size, 1 strong). texture_light: how much the texture's alpha follows the edges' light (0–1): brighter inside edges facing the light, dimmer inside edges facing away. The body is painted in the mark color, the texture in the accent.",
+  Type.Object({
+    radius: Type.Optional(Type.Number({ minimum: 0, maximum: 4 })),
+    rim: Type.Optional(Type.Number({ minimum: 0, maximum: 4 })),
+    edge: Type.Optional(Type.String()),
+    shadow: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+    texture: Type.Optional(Type.Number({ minimum: 0, maximum: 4 })),
+    texture_dot: Type.Optional(Type.Number({ minimum: 0.1, maximum: 1 })),
+    texture_alpha: Type.Optional(Type.Array(Type.Number({ minimum: 0, maximum: 1 }), { minItems: 2, maxItems: 6 })),
+    texture_angle: Type.Optional(Type.Number()),
+    texture_shrink: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+    texture_light: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+  }),
+  async (args, api, context) => {
+    if (args.edge !== undefined && !isColor(args.edge)) throw new Error(`edge: ${args.edge} is not a #hex color.`);
+    const icon = await editIcon(api, context, (icon) => {
+      const { texture_dot, texture_alpha, texture_angle, texture_shrink, texture_light, ...rest } = args;
+      const renamed = { textureDot: texture_dot, textureAlpha: texture_alpha, textureAngle: texture_angle, textureShrink: texture_shrink, textureLight: texture_light };
+      const changes = Object.fromEntries(Object.entries({ ...rest, ...renamed }).filter(([, v]) => v !== undefined));
+      return { ...icon, emblem: { ...emblemOf(icon), ...changes } };
+    });
+    return text(`${emblemLine(icon)}${icon.style === "emblem" ? "" : "\nNote: the icon's style is not emblem; set_style to see these."}`);
   },
 );
 
@@ -710,7 +745,7 @@ const preview = tool(
   }),
   async (args, api, context) => {
     const icon = await readIcon(api, context);
-    if (icon.dots.length === 0) return text("The icon has no dots yet.");
+    if (!hasMark(icon)) return text("The icon is empty: no dots or shapes yet.");
     const previews = renderPreviews(icon, args.kinds ?? PREVIEW_KINDS, args.points);
     return {
       output: previews.flatMap((p) => [
@@ -732,7 +767,7 @@ const exportIcon = tool(
   Type.Object({}),
   async (_args, api, context) => {
     const icon = await readIcon(api, context);
-    if (icon.dots.length === 0) throw new Error("The icon has no dots yet.");
+    if (!hasMark(icon)) throw new Error("The icon is empty: no dots or shapes yet.");
     const { name, zip } = exportZip(icon);
     const dir = join(exportTarget.dir, String(api.conversationId));
     await mkdir(dir, { recursive: true });
@@ -758,7 +793,7 @@ const PREAMBLE = `You are anyicon: you design app icons with the user by chattin
 How to work:
 - Ask at most one short question when the request is truly ambiguous; otherwise start designing.
 - Read the skill of the icon's style before the first design step (read_skill), and follow its rules.
-- Build marks from straight-edged outlines (set_shape) with measured edge angles, then let the fill place the dots. Hand edits come after.
+- Build marks from straight-edged outlines (set_shape) with measured edge angles. In the dotted style the fill then places the dots and hand edits come after; in the emblem style the outlines are the mark.
 - After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.
 - Name the icon early (rename).
 - Colors: set_colors sets the mark color; paint_dots gives any set of dots its own color (a disc, a ring, a shape, a region). Multicolor marks are fine.
@@ -791,6 +826,7 @@ export const iconExtension = defineExtension({
     setColors,
     setFinish,
     setTile,
+    setEmblem,
     rename,
     undo,
     preview,
