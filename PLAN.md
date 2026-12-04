@@ -37,7 +37,9 @@ server/
   skills.ts      read_skill tool + skills prompt section
   raster.ts      SVG → PNG (resvg), PNG compose/upscale, contact sheets for the model
   export.ts      the export matrix → zip (fflate), .icns/.ico encoders
+  icons.ts       conversations as icons: create, fork (variant), send, stop, delete
   api.ts         REST + live socket
+  faux.ts        ANYICON_FAUX=1: a scripted model for trying and testing without a provider
 web/             React + Vite: sidebar library, chat, preview, export, settings dialog
 skills/          markdown skills the model reads on demand
 ```
@@ -75,23 +77,24 @@ Styles plug in through `src/icon/styles`: a style has an id, defaults, a mark re
 
 | Tool | What it does |
 | --- | --- |
-| `get_icon` | The icon as JSON-ish text: grid, shapes, dot count, rows, smallest dot (in px at 16/32), smallest gap, bounds, an ASCII map of dots with indices |
+| `get_icon` | The icon as text: grid, shapes with edge angles, dots per row, smallest dot and gap in px at 16/32, centering; optionally every dot with its index |
+| `set_style` | choose the style (only "dotted" for now) |
 | `set_grid` | box, pitch, slant (or `slant_angle`, the left edge angle), origin, dot size; `reflow` moves dots with the grid |
 | `set_outline` | define/replace a shape from corners, edge steps (`{angle,length}`, `{angle,x}`, `{angle,y}`), ellipse or regular polygon; `op` add/cut |
 | `remove_shape` | drop a shape |
 | `fill` | fill the shapes row by row, edge to edge (rule 2), replacing the dots |
-| `add_dots` / `remove_dots` / `move_dots` | hand edits by coordinates or indices, with optional snap |
+| `add_dots` / `remove_dots` / `edit_dots` | hand edits: add, remove (all, indices, rect, near a point), move and resize, with optional snap |
 | `add_line` | a row of dots from a point at a given angle and length, snapped to known angles and grid rows |
 | `mirror` | mirror dots and shapes left/right or top/bottom, flip or symmetric copy |
 | `center` | center the mark, optionally fit it to a share of the box |
 | `trace_artwork` | turn any SVG artwork into grid dots by alpha coverage (`dotsFromArtwork`) |
 | `make_small` | the simplified mark: same outline and angles in a smaller box (fewer, larger dots) |
 | `set_colors` | mark, accent and template colors |
-| `set_finish` | style finish (flat, gradient, glass, glow, fade, halftone) and style options |
+| `set_finish` | style finish (flat, gradient, glass, glow, fade, halftone) |
 | `set_tile` | background tile: shape, colors/gradient, glow, rim, corner dot field, mark scale |
 | `rename` | icon name (also the library title) |
 | `undo` | step back |
-| `preview` | PNGs the model sees: sizes at 1x and 2x (true pixels, upscaled without smoothing), menu bar light/dark, palette rows, app tile at 1024/128/32/16 |
+| `preview` | PNGs the model sees: menu bar glyph at 16/18 pt (or chosen sizes) @1x/@2x in true pixels on light and dark bars, template and colored; app tile at 16–256 on light and dark; construction view with grid and outlines |
 | `export` | build the zip; returns its link |
 | `read_skill` | load a skill's full text |
 

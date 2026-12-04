@@ -340,6 +340,7 @@ const addDots = tool(
 );
 
 const Selection = {
+  all: Type.Optional(Type.Boolean({ description: "Every dot." })),
   indices: Type.Optional(Type.Array(Type.Integer({ minimum: 0 }), { description: "Dot indices from get_icon." })),
   rect: Type.Optional(
     Type.Object({ left: Type.Number(), top: Type.Number(), right: Type.Number(), bottom: Type.Number() }, { description: "Dots whose centers are inside." }),
@@ -347,8 +348,8 @@ const Selection = {
   near: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), radius: Type.Number() })),
 };
 
-function selected(mark: Mark, args: { indices?: number[]; rect?: { left: number; top: number; right: number; bottom: number }; near?: { x: number; y: number; radius: number } }): Set<number> {
-  const picks = new Set<number>(args.indices ?? []);
+function selected(mark: Mark, args: { all?: boolean; indices?: number[]; rect?: { left: number; top: number; right: number; bottom: number }; near?: { x: number; y: number; radius: number } }): Set<number> {
+  const picks = new Set<number>(args.all ? mark.dots.map((_, i) => i) : (args.indices ?? []));
   mark.dots.forEach((d, index) => {
     const { rect, near } = args;
     if (rect && d.x >= rect.left && d.x <= rect.right && d.y >= rect.top && d.y <= rect.bottom) picks.add(index);
@@ -360,7 +361,7 @@ function selected(mark: Mark, args: { indices?: number[]; rect?: { left: number;
 
 const removeDots = tool(
   "remove_dots",
-  "Remove dots by index (from get_icon with dots: true), inside a rectangle, or near a point.",
+  "Remove dots: all of them, by index (from get_icon with dots: true), inside a rectangle, or near a point.",
   Type.Object({ ...Selection, mark: WhichParam }),
   async (args, api, context) => {
     const which = args.mark ?? "full";
