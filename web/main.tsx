@@ -1,5 +1,5 @@
 import { CopyPlusIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon } from "lucide-react";
-import { StrictMode, useEffect, useState } from "react";
+import { Fragment, StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -275,10 +275,10 @@ function App() {
         {id === null || !open ? (
           <Welcome connecting={live.library === null} onStart={start} />
         ) : (
-          <>
-            <Chat key={id} id={id} live={live} onBranch={(entryId) => variant(id, entryId)} />
-            <Preview key={id} live={live} id={id} title={open.title} busy={busy} onRestore={(entryId) => restore(id, entryId)} />
-          </>
+          <Fragment key={id}>
+            <Chat id={id} live={live} onBranch={(entryId) => variant(id, entryId)} />
+            <Preview live={live} id={id} title={open.title} busy={busy} onRestore={(entryId) => restore(id, entryId)} />
+          </Fragment>
         )}
         {error && (
           <div
