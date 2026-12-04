@@ -159,19 +159,20 @@ export function Preview({ live, id, title, busy, onRestore }: {
         )}
       </div>
 
-      {(history.length > 0 || historical) && (
-        <nav aria-label="Icon version history" className="mb-4 flex items-center justify-center gap-3">
-          <Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label="Older version" disabled={position >= history.length || restoring} onClick={() => select(position + 1)}>
-            <ChevronLeftIcon />
-          </Button>
-          <span aria-live="polite" className="min-w-28 text-center text-sm text-muted-foreground">
-            {historical ? (position > 0 ? `Version ${history.length - position + 1} of ${history.length + 1}` : "Saved version") : "Current version"}
-          </span>
-          <Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label="Newer version" disabled={!historical || restoring} onClick={() => select(position - 1)}>
-            <ChevronRightIcon />
-          </Button>
-        </nav>
-      )}
+      <nav
+        aria-label="Icon version history"
+        className={cn("mb-4 flex shrink-0 items-center justify-center gap-3", history.length === 0 && "invisible")}
+      >
+        <Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label="Older version" disabled={position >= history.length || restoring} onClick={() => select(position + 1)}>
+          <ChevronLeftIcon />
+        </Button>
+        <span aria-live="polite" className="min-w-28 text-center text-sm text-muted-foreground">
+          {historical ? (position > 0 ? `Version ${history.length - position + 1} of ${history.length + 1}` : "Saved version") : "Current version"}
+        </span>
+        <Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label="Newer version" disabled={!historical || restoring} onClick={() => select(position - 1)}>
+          <ChevronRightIcon />
+        </Button>
+      </nav>
       {historyError && (
         <div className="mb-4 text-center">
           <p role="alert" className="text-sm text-destructive">{historyError}</p>
