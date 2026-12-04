@@ -16,7 +16,8 @@ export function svgPixels(svg: string, size: number): Pixels {
   return { width: image.width, height: image.height, data };
 }
 
-export function svgPng(svg: string, size: number): Uint8Array {
+export function svgPng(svg: string, size: number, opaque = false): Uint8Array {
+  if (opaque) return encodePng(svgPixels(svg, size), true);
   return new Uint8Array(new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng());
 }
 
@@ -41,15 +42,20 @@ function chunk(type: string, data: Uint8Array): Buffer {
   return Buffer.concat([head, data, crc]);
 }
 
-/** RGBA, 8 bits per channel. */
-export function encodePng({ width, height, data }: Pixels): Uint8Array {
+/** RGBA, 8 bits per channel; `opaque` writes RGB with no alpha channel (iOS app icons must not have one). */
+export function encodePng({ width, height, data }: Pixels, opaque = false): Uint8Array {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  header.set([8, 6, 0, 0, 0], 8);
-  const raw = Buffer.alloc((width * 4 + 1) * height);
-  for (let y = 0; y < height; y++)
-    raw.set(data.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
+  header.set([8, opaque ? 2 : 6, 0, 0, 0], 8);
+  const channels = opaque ? 3 : 4;
+  const raw = Buffer.alloc((width * channels + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * channels + 1) + 1;
+    if (!opaque) raw.set(data.subarray(y * width * 4, (y + 1) * width * 4), row);
+    else
+      for (let x = 0; x < width; x++) raw.set(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3), row + x * 3);
+  }
   return new Uint8Array(
     Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),

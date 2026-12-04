@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { createApi } from "./api";
 import { BACKGROUND, createAppModels, FileCredentialStore, homeDir, openAnyiconHarness, settingsStore } from "./harness";
+import { installFaux } from "./faux";
 import { createIcons } from "./icons";
 import { exportTarget } from "./tools";
 
@@ -14,6 +15,10 @@ const credentials = new FileCredentialStore(join(home, "credentials.json"));
 const models = createAppModels(credentials);
 const settings = settingsStore(home);
 exportTarget.dir = join(home, "exports");
+if (process.env.ANYICON_FAUX) {
+  const model = installFaux(models);
+  if (!(await settings.read()).model) await settings.write({ model });
+}
 
 const harness = await openAnyiconHarness({ home, models });
 const icons = createIcons(harness, settings.read);

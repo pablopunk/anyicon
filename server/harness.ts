@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Credential, CredentialInfo, CredentialStore, ThinkingLevel } from "@earendil-works/pi-ai";
-import type { Models } from "@earendil-works/pi-ai/models";
+import type { Models, MutableModels } from "@earendil-works/pi-ai/models";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
@@ -84,7 +84,7 @@ export function settingsStore(home: string) {
   };
 }
 
-export function createAppModels(credentials: CredentialStore): Models {
+export function createAppModels(credentials: CredentialStore): MutableModels {
   const fileExists = (path: string) =>
     access(path.replace(/^~(?=$|\/)/, homedir())).then(
       () => true,

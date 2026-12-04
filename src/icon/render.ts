@@ -102,11 +102,12 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
       );
     }
     const inner: string[] = [`<rect x="${tileX}" y="${tileX}" width="${tileSide}" height="${tileSide}" fill="url(#${id}b)"/>`];
-    // A soft sheen from the top edge.
-    defs.push(
+    // A soft sheen from the top edge, part of the glass rim look. Squares are masked by the platform: no rim there.
+    const glassEdge = tile.rim && shape !== "square";
+    if (glassEdge) defs.push(
       `<linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".2" stop-color="#fff" stop-opacity=".04"/><stop offset=".9" stop-color="#fff" stop-opacity="0"/></linearGradient>`,
     );
-    inner.push(`<rect x="${tileX}" y="${tileX}" width="${tileSide}" height="${tileSide}" fill="url(#${id}h)"/>`);
+    if (glassEdge) inner.push(`<rect x="${tileX}" y="${tileX}" width="${tileSide}" height="${tileSide}" fill="url(#${id}h)"/>`);
     if (tile.glow) {
       defs.push(
         `<radialGradient id="${id}w"><stop stop-color="${tile.glow}" stop-opacity=".75"/><stop offset=".5" stop-color="${tile.glow}" stop-opacity=".35"/><stop offset="1" stop-color="${tile.glow}" stop-opacity="0"/></radialGradient>`,
@@ -115,7 +116,7 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
     }
     if (tile.cornerDots && detail > 0) inner.push(cornerDots(tileX, tileSide, icon.colors.accent, detail));
     parts.push(`<g clip-path="url(#${id}c)">${inner.join("")}</g>`);
-    if (tile.rim) {
+    if (glassEdge) {
       defs.push(
         `<linearGradient id="${id}m" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff" stop-opacity=".55"/><stop offset=".4" stop-color="#fff" stop-opacity=".18"/><stop offset=".65" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient>`,
       );

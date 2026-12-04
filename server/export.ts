@@ -2,7 +2,7 @@
 import { zipSync } from "fflate";
 import type { Icon } from "../src/icon/model";
 import { iconSvg, markSourceSvg, type RenderOptions } from "../src/icon/render";
-import { encodePng, svgPixels, svgPng } from "./raster";
+import { svgPixels, svgPng } from "./raster";
 
 type Files = Record<string, Uint8Array>;
 
@@ -78,7 +78,8 @@ const slug = (name: string) =>
 
 export function exportFiles(icon: Icon): Files {
   const files: Files = {};
-  const render = (size: number, options: RenderOptions = {}) => svgPng(iconSvg(icon, { ...options, size }), size);
+  const render = (size: number, options: RenderOptions = {}, opaque = false) => svgPng(iconSvg(icon, { ...options, size }), size, opaque);
+  const dark = { ...icon, tile: { ...icon.tile, from: "#000000", to: "#000000", glow: null, cornerDots: false, rim: false } };
 
   // macOS: the tile at 824 of 1024 with a soft shadow, per Apple's grid.
   const mac = (size: number) => iconSvg(icon, { size, inset: 824 / 1024, shadow: true });
@@ -96,15 +97,9 @@ export function exportFiles(icon: Icon): Files {
 
   // iOS: opaque square; the system applies the mask. Dark and tinted appearances (iOS 18+).
   const ios = "ios/AppIcon.appiconset";
-  files[`${ios}/AppIcon-1024.png`] = render(1024, { shape: "square", inset: 1 });
-  files[`${ios}/AppIcon-1024-dark.png`] = svgPng(
-    iconSvg({ ...icon, tile: { ...icon.tile, from: "#000000", to: "#000000", glow: null, cornerDots: false, rim: false } }, { size: 1024, shape: "square" }),
-    1024,
-  );
-  files[`${ios}/AppIcon-1024-tinted.png`] = svgPng(
-    iconSvg({ ...icon, tile: { ...icon.tile, from: "#000000", to: "#000000", glow: null, cornerDots: false, rim: false } }, { size: 1024, shape: "square", color: "#ffffff" }),
-    1024,
-  );
+  files[`${ios}/AppIcon-1024.png`] = render(1024, { shape: "square" }, true);
+  files[`${ios}/AppIcon-1024-dark.png`] = svgPng(iconSvg(dark, { size: 1024, shape: "square" }), 1024, true);
+  files[`${ios}/AppIcon-1024-tinted.png`] = svgPng(iconSvg(dark, { size: 1024, shape: "square", color: "#ffffff" }), 1024, true);
   files[`${ios}/Contents.json`] = json({
     images: [
       { filename: "AppIcon-1024.png", idiom: "universal", platform: "ios", size: "1024x1024" },
@@ -114,7 +109,7 @@ export function exportFiles(icon: Icon): Files {
     info: { author: "anyicon", version: 1 },
   });
   for (const size of [20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180])
-    files[`ios/legacy/icon-${size}.png`] = render(size, { shape: "square" });
+    files[`ios/legacy/icon-${size}.png`] = render(size, { shape: "square" }, true);
 
   // Android: legacy launcher icons, and adaptive layers on the 108 dp canvas (mark inside the 66 dp safe zone).
   const densities: [string, number][] = [["mdpi", 1], ["hdpi", 1.5], ["xhdpi", 2], ["xxhdpi", 3], ["xxxhdpi", 4]];
@@ -145,7 +140,7 @@ export function exportFiles(icon: Icon): Files {
   files["web/favicon.svg"] = text(iconSvg(icon, { size: 64 }));
   files["web/favicon-16.png"] = render(16);
   files["web/favicon-32.png"] = render(32);
-  files["web/apple-touch-icon.png"] = render(180, { shape: "square" });
+  files["web/apple-touch-icon.png"] = render(180, { shape: "square" }, true);
   for (const size of [192, 512]) {
     files[`web/icon-${size}.png`] = render(size);
     files[`web/maskable-${size}.png`] = render(size, { shape: "square", markScale: Math.min(icon.tile.scale, 0.56) });
@@ -211,4 +206,3 @@ export function exportZip(icon: Icon): { name: string; zip: Uint8Array } {
   return { name: `${name}-icons.zip`, zip: zipSync(tree, { level: 6 }) };
 }
 
-export { encodePng };
