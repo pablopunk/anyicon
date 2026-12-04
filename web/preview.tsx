@@ -39,16 +39,11 @@ export function Preview({ icon, id, title, busy }: { icon: Icon | null; id: numb
           <Caption>Preview</Caption>
           <h2 className="truncate font-medium text-sm">{title}</h2>
         </div>
-        <Button asChild={!empty} disabled={empty} size="sm" className="rounded-full px-4 shadow-[0_8px_24px_-8px_var(--glow)]">
-          {empty ? (
-            <span>
-              <DownloadIcon /> Export
-            </span>
-          ) : (
-            <a href={`/api/icons/${id}/export.zip`} download>
-              <DownloadIcon /> Export
-            </a>
-          )}
+        {/* One element in both states: a wrapper around the icon and label would stack them (svg is display:block). */}
+        <Button asChild size="sm" className="shrink-0 rounded-full px-4 shadow-[0_8px_24px_-8px_var(--glow)] aria-disabled:pointer-events-none aria-disabled:opacity-50">
+          <a href={empty ? undefined : `/api/icons/${id}/export.zip`} download aria-disabled={empty}>
+            <DownloadIcon /> Export
+          </a>
         </Button>
       </header>
 
