@@ -211,7 +211,7 @@ const getIcon = tool(
 
 const setGrid = tool(
   "set_grid",
-  "Set the design grid. box: the mark's square in units (32 = the physical pixels of 16 pt at 2x). pitch: row and column spacing. dot: full dot diameter (gaps ≥ 0.5 units). slant: how far each row shifts right; or slant_angle: the main diagonal edge's angle in degrees, giving slant = -pitch × that edge's run per unit down. x, y: grid origin. reflow moves existing dots with the grid; refill refills the shapes.",
+  "Set the design grid. box: the mark's square in units (32 = the physical pixels of 16 pt at 2x). pitch: row and column spacing. dot: full dot diameter, about ⅔ of the pitch (default 2 on pitch 3); bigger dots touch and look like beads. slant: how far each row shifts right; or slant_angle: the main diagonal edge's angle in degrees, giving slant = -pitch × that edge's run per unit down. x, y: grid origin. reflow moves existing dots with the grid; refill refills the shapes.",
   Type.Object({
     box: Type.Optional(Type.Number({ minimum: 8, maximum: 256 })),
     pitch: Type.Optional(Type.Number({ minimum: 0.5 })),
@@ -587,7 +587,7 @@ const traceArtwork = tool(
 
 const makeSmall = tool(
   "make_small",
-  "Build the simplified mark for small sizes (rule 5): the same outlines and angles scaled into a smaller box, filled with the same pitch and dot size, so it has fewer, larger dots. Default box: 0.8 × the full box. below: the mark size in px under which it is used (default 24). remove: true deletes the small mark.",
+  "Build the simplified mark for small sizes (rule 5): the same outlines and angles scaled into a smaller box, filled with the same pitch, so it has fewer, larger dots (pass dot 2.5 to keep them solid at 16 px). Default box: 0.8 × the full box. below: the mark size in px under which it is used (default 24). remove: true deletes the small mark.",
   Type.Object({
     box: Type.Optional(Type.Number({ minimum: 6 })),
     pitch: Type.Optional(Type.Number({ minimum: 0.5 })),

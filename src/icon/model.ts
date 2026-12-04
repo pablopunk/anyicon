@@ -72,7 +72,7 @@ export function blankIcon(name = "Untitled"): Icon {
     style: "dotted",
     box: 32,
     grid: { pitch: 3, slant: 0, x: 2.5, y: 2.5 },
-    dot: 2.5,
+    dot: 2, // a third of the pitch left open: dots, not beads
     dots: [],
     shapes: [],
     small: null,

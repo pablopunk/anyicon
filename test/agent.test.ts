@@ -49,9 +49,9 @@ describe("the agent builds an icon with its tools", () => {
     faux.setResponses([
       fauxAssistantMessage([fauxToolCall("read_skill", { name: "dotted-icons" })], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("rename", { name: "Bolt" })], { stopReason: "toolUse" }),
-      fauxAssistantMessage([fauxToolCall("set_grid", { box: 32, pitch: 3, dot: 2.5, y: 2.5, slant_angle: 57.1 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("set_grid", { box: 32, pitch: 3, dot: 2, y: 2.5, slant_angle: 57.1 })], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("set_shape", BOLT as never)], { stopReason: "toolUse" }),
-      fauxAssistantMessage([fauxToolCall("make_small", { box: 26 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("make_small", { box: 26, dot: 2.5 })], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("preview", { kinds: ["menubar"] })], { stopReason: "toolUse" }),
       (context) => {
         const last = context.messages.at(-1) as { role: string; content: { type: string }[] };
@@ -71,16 +71,16 @@ describe("the agent builds an icon with its tools", () => {
     const icon = await icons.icon(id);
     expect(icon.small?.dots).toHaveLength(27);
     expect(icon.name).toBe("Bolt");
-    expect(icon.dots).toHaveLength(39);
+    expect(icon.dots).toHaveLength(40);
     expect(icon.small?.dots.length).toBeGreaterThan(10);
-    expect(icon.small!.dots.length).toBeLessThan(39);
+    expect(icon.small!.dots.length).toBeLessThan(40);
     expect(icon.angles).toEqual(expect.arrayContaining([57.1]));
     const library = await harness.snapshot(LibraryDoc, BACKGROUND);
     expect(library?.items.find((item) => item.id === id)?.title).toBe("Bolt");
 
     // A variant forked from the newest entry starts with the same icon and continues on its own.
     const variant = await icons.fork(agent, "account:test", id);
-    expect((await icons.icon(variant)).dots).toHaveLength(39);
+    expect((await icons.icon(variant)).dots).toHaveLength(40);
     expect((await icons.icon(variant)).name).toBe("Bolt variant");
 
     // A variant forked from the first message starts with the icon as it was then: empty.
@@ -92,11 +92,11 @@ describe("the agent builds an icon with its tools", () => {
   it("paints dots their own colors and keeps them through refills", async () => {
     const TEAL = "#14b8a6";
     faux.setResponses([
-      fauxAssistantMessage([fauxToolCall("set_grid", { box: 32, pitch: 3, dot: 2.5, y: 2.5, slant_angle: 57.1 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("set_grid", { box: 32, pitch: 3, dot: 2, y: 2.5, slant_angle: 57.1 })], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("set_shape", BOLT as never)], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("paint_dots", { ring: { x: 16, y: 16, from: 0, to: 5 }, color: TEAL })], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("fill", {})], { stopReason: "toolUse" }),
-      fauxAssistantMessage([fauxToolCall("make_small", { box: 26 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("make_small", { box: 26, dot: 2.5 })], { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxText("Teal heart.")),
     ]);
     const id = await icons.create(agent, "account:test");

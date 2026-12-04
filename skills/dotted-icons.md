@@ -26,7 +26,7 @@ A fixed-pitch fill would leave the right edges ragged; rounding the count alone 
 
 - A tight row shrinks **all** its dots together, never one.
 - Dots below about 36% of full size are dropped.
-- **End tips on a full dot**: make a tip at least one dot wide (e.g. 1.75 units for a 2.5 dot) so the point ends on a
+- **End tips on a full dot**: make a tip at least one dot wide (e.g. 1.75 units for a 2 dot) so the point ends on a
   whole dot, not a shrunk one. Check `get_icon`: "shrunk" dots should be few and deliberate.
 
 ## 3. Slant the grid to match the main diagonal
@@ -34,12 +34,15 @@ A fixed-pitch fill would leave the right edges ragged; rounding the count alone 
 then shift with the edge and dots line up along it. Lines (`add_line`) and snapping follow the slant.
 
 ## 4. Design on the real pixel grid
-The default box is **32 units = the physical pixels of 16 pt at 2x**. Pitch 3, dot 2.5 (gaps ≥ 0.5) gives about 10 rows.
+The default box is **32 units = the physical pixels of 16 pt at 2x**. Pitch 3, dot 2 gives about 10 rows.
+**Dot ≈ ⅔ of the pitch.** Leave a clear gap (a third of the pitch) between dots: bigger dots touch and read as beads,
+which looks heavy at app-icon size. Go above 0.75 × pitch only when the person asks for chunky dots. Below dot 2 the
+menu bar at 2x starts to blur.
 Keep dot centers and sizes in mind as real pixels: `get_icon` reports the smallest dot and gap in px at 32 and 16.
 
 ## 5. Small sizes need their own simplified mark
 At 16 pt @1x (16 px) the full grid blurs. Build a **small mark** with `make_small`: the same outline and angles in a
-smaller box (the bolt used 26 instead of 32) filled with the same pitch and dot, so it has fewer, larger dots. Never just
+smaller box (the bolt used 26 instead of 32) filled with the same pitch, so it has fewer, larger dots; give it `dot: 2.5` so they stay solid at 16 px. Never just
 scale the full grid down. Check the smallest dot in real pixels: the bolt went from 1.1 px to 2.1 px at 16 pt. The small
 mark is used automatically below `smallBelow` px (default 24).
 
@@ -74,10 +77,10 @@ size: change the geometry, or the small mark.
 - Mark centered (`get_icon` "off center by" near 0, or `center`).
 
 ## Worked example: the dotted bolt
-Box 32, pitch 3, dot 2.5, rows from y 2.5. Edge angles: top-left 57°, top-right and bottom-right 48°, tail's left edge 77°.
+Box 32, pitch 3, dot 2, rows from y 2.5. Edge angles: top-left 57°, top-right and bottom-right 48°, tail's left edge 77°.
 
 ```
-set_grid { box: 32, pitch: 3, dot: 2.5, y: 2.5, slant_angle: 57.1 }
+set_grid { box: 32, pitch: 3, dot: 2, y: 2.5, slant_angle: 57.1 }
 set_shape {
   id: "bolt",
   start: { x: 15.05, y: 1.25 },
@@ -91,6 +94,6 @@ set_shape {
     { angle: 180, meetAngle: 57.1 }   // shoulder, then back up the 57° edge to the start
   ]
 }
-make_small { box: 26 }
+make_small { box: 26, dot: 2.5 }
 ```
-That fills 39 dots in rows of 4 4 4 4 7 7 3 3 2 1; the small mark has 27 dots with the same outline.
+That fills 40 dots in rows of 5 4 4 4 7 7 3 3 2 1; the small mark has 27 dots with the same outline.
