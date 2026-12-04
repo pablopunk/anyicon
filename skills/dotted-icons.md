@@ -26,8 +26,29 @@ A fixed-pitch fill would leave the right edges ragged; rounding the count alone 
 
 - A tight row shrinks **all** its dots together, never one.
 - Dots below about 36% of full size are dropped.
-- **End tips on a full dot**: make a tip at least one dot wide (e.g. 1.75 units for a 2 dot) so the point ends on a
-  whole dot, not a shrunk one. Check `get_icon`: "shrunk" dots should be few and deliberate.
+- Shrunk dots should be deliberate. Check `get_icon` for the ones the fill made.
+
+### Points: blunt or tapered
+A point (a star's arms, a bolt's tip, a leaf's end) ends one of two ways. Pick one per mark and use it on every point.
+- **Blunt**, for bold, chunky marks: make the tip at least one dot wide (e.g. 1.75 units for a 2 dot) so it ends on a
+  whole dot.
+- **Tapered**, for sharp, fine points: mix dot sizes. Keep full dots in the body and step them down toward the tip,
+  about 100% → 75% → 45% → 35% of the full dot along the last 3–4 rows or dots. A star's top arm that read well:
+  rows of 1, 2, 3 dots at 35%, 44%, 73%, then full rows. Short side arms end on one or two dots at about 65%; wide
+  bottom arms go about 75% → 65%. Same size within a row (or along an arm's cross-section), smaller toward the tip.
+
+How to taper:
+1. Draw the outline and `fill` first. Narrow rows already shrink a little; they don't taper on their own.
+2. Then size the tip dots with `edit_dots`: select each tip step (a `rect` or `near` around those dots, or `indices`
+   from `get_icon`) and set `r` (radius = size × dot / 2), or `scale` them. Go tip-first, one step per call.
+3. A dot the fill dropped (under 36%) can be put back at the tip with `add_dots { x, y, r }`.
+4. **Taper last.** `fill`, `set_shape` with refill and `set_grid` refill the dots and reset their sizes. Finish the
+   outline, the grid and the colors, then taper; if you refill afterwards, taper again.
+5. Look at `preview`: each step should read as smaller than the one before, never as a stray speck. 35% is about the
+   smallest that still shows at app-icon size; at 16 px only the small mark matters (rule 5), so keep its tips blunt.
+
+Finer points need more rows: a detailed mark (a star with five sharp arms) reads better on a finer grid, e.g. pitch
+1.65, dot 1.1 (about 18 rows), than on pitch 3.
 
 ## 3. Slant the grid to match the main diagonal
 `set_grid` with `slant_angle` set to the mark's main diagonal edge: slant = −pitch × that edge's run per unit down. Rows
@@ -73,7 +94,8 @@ size: change the geometry, or the small mark.
 ## Checklist before you call it done
 - Silhouette recognizable at 16 px in the menu bar preview, light and dark.
 - Diagonals straight (outline-driven), right edges not ragged.
-- Few shrunk dots; tips end on full dots; smallest dot ≥ ~2 px at 16 pt @2x and on the small mark at 1x.
+- Few accidental shrunk dots; points all blunt or all tapered (tapered steps get smaller toward the tip); smallest
+  dot ≥ ~2 px at 16 pt @2x and on the small mark at 1x.
 - Mark centered (`get_icon` "off center by" near 0, or `center`).
 
 ## Worked example: the dotted bolt

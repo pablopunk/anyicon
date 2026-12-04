@@ -116,4 +116,29 @@ describe("the agent builds an icon with its tools", () => {
     expect(svg).toContain(icon.colors.mark);
     expect(iconSvg(icon, { size: 16, shape: "none", color: "#000000" })).not.toContain(TEAL);
   });
+
+  it("keeps a tapered tip through painting and the small mark", async () => {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("set_grid", { box: 32, pitch: 3, dot: 2, y: 2.5, slant_angle: 57.1 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("set_shape", BOLT as never)], { stopReason: "toolUse" }),
+      // the tip: the last two rows step down to 75% and 40%
+      fauxAssistantMessage([fauxToolCall("edit_dots", { rect: { left: 0, top: 26, right: 32, bottom: 27 }, r: 0.75 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("edit_dots", { rect: { left: 0, top: 29, right: 32, bottom: 30 }, r: 0.4 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("paint_dots", { all: true, color: "#FFD65A" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("make_small", { box: 26, dot: 2.5 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Tapered.")),
+    ]);
+    const id = await icons.create(agent, "account:test");
+    await icons.send(agent, id, "sharp tip", "r-taper");
+    const conversation = (await harness.conversation(id as ConversationId, BACKGROUND))!;
+    await conversation.waitForIdle(BACKGROUND);
+
+    const icon = await icons.icon(id);
+    const tip = icon.dots.filter((d) => d.y > 29);
+    const before = icon.dots.filter((d) => d.y > 26 && d.y < 27);
+    expect(tip.length).toBeGreaterThan(0);
+    expect(tip.every((d) => d.r === 0.4)).toBe(true);
+    expect(before.every((d) => d.r === 0.75)).toBe(true);
+    expect(icon.dots.filter((d) => d.y < 20).every((d) => d.r > 0.75)).toBe(true);
+  });
 });

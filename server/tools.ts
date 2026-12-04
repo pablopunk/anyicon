@@ -435,7 +435,7 @@ const removeDots = tool(
 
 const editDots = tool(
   "edit_dots",
-  "Move and/or resize selected dots: dx/dy shift them (snap puts them on the grid after), r sets their radius, scale multiplies it.",
+  "Move and/or resize selected dots: dx/dy shift them (snap puts them on the grid after), r sets their radius, scale multiplies it. Use it to taper points (smaller dots toward a tip; skill section Points). Do it after the last fill: refills reset sizes.",
   Type.Object({
     ...Selection,
     dx: Type.Optional(Type.Number()),
