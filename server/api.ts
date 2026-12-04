@@ -130,23 +130,32 @@ export function createApi(deps: Deps) {
     throw new HttpError(404, "Not found.");
   }
 
+  /**
+   * Built files. Hashed `/assets/*` never change, so caches keep them; everything else (the page, favicons, the
+   * manifest) revalidates, so a deploy shows at once, also through the Cloudflare edge. Unknown paths get the page.
+   */
   async function serveStatic(response: ServerResponse, path: string) {
-    const file = normalize(join(deps.webRoot, path === "/" ? "index.html" : path));
-    const inside = file.startsWith(deps.webRoot);
-    const data = inside
-      ? await readFile(file).catch(() => readFile(join(deps.webRoot, "index.html")))
-      : undefined;
+    const requested = normalize(join(deps.webRoot, path === "/" ? "index.html" : path));
+    const found = requested.startsWith(deps.webRoot) ? await readFile(requested).catch(() => undefined) : undefined;
+    const file = found ? requested : join(deps.webRoot, "index.html");
+    const data = found ?? (await readFile(file).catch(() => undefined));
     if (!data) {
       response.writeHead(404).end("Build the web app first: pnpm build");
       return;
     }
-    response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "text/html; charset=utf-8" });
+    const immutable = found !== undefined && path.startsWith("/assets/");
+    response.writeHead(200, {
+      "content-type": TYPES[extname(file)] ?? "application/octet-stream",
+      "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
+    });
     response.end(data);
   }
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const url = new URL(request.url ?? "/", "http://localhost");
     try {
+      // Everything under /api is someone's (icons, exports, sign-in): never stored by the browser or the edge.
+      if (url.pathname.startsWith("/api/")) response.setHeader("cache-control", "private, no-store");
       const user = await users.identify(request, response);
       if (url.pathname.startsWith("/api/")) await route(user, request, response, url.pathname, request.method ?? "GET");
       else await serveStatic(response, url.pathname);
