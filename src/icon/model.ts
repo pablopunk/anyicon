@@ -46,6 +46,8 @@ export type Icon = Mark & {
   name: string;
   /** Style id, see `styles/`. */
   style: string;
+  /** The person picked the style when starting the icon; the AI keeps it unless they ask for another. */
+  stylePicked?: boolean;
   shapes: Shape[];
   /** The simplified mark used when the mark is drawn smaller than `smallBelow` pixels. */
   small: Mark | null;

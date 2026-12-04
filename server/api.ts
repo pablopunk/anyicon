@@ -92,8 +92,9 @@ export function createApi(deps: Deps) {
     if (path === "/api/library" && method === "GET") return send(response, 200, await libraryWithIcons(user));
     if (path === "/api/icons" && method === "POST") {
       const { agent, owner } = await agentOf(user);
-      const id = await icons.create(agent, owner);
-      track("icon created", "/");
+      const { style } = await body(request).catch(() => ({}) as Record<string, unknown>);
+      const id = await icons.create(agent, owner, typeof style === "string" && style ? style : undefined);
+      track("icon created", "/", { style: typeof style === "string" && style ? style : "ai" });
       return send(response, 200, { id });
     }
     if (path === "/api/settings" && method === "GET")

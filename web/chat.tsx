@@ -1,6 +1,6 @@
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { ArrowUpIcon, ChevronRightIcon, GitBranchIcon, SparklesIcon, SquareIcon, TriangleAlertIcon } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useEffect, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -226,7 +226,10 @@ export function Composer({
   autoFocus = true,
   draft,
   setDraft,
+  accessory,
 }: {
+  /** Controls at the start of the composer's footer, in place of the key hints. */
+  accessory?: ReactNode;
   onSend: (text: string) => void;
   onStop?: () => void;
   busy?: boolean;
@@ -261,9 +264,11 @@ export function Composer({
         className="max-h-48 min-h-12 resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[0.9375rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
       />
       <div className="flex items-center justify-between gap-2 px-3 pb-3">
-        <span className="hidden items-center gap-1 text-[0.6875rem] text-muted-foreground sm:flex">
-          <Kbd>↵</Kbd> send <span className="mx-1 opacity-40">·</span> <Kbd>⇧↵</Kbd> new line
-        </span>
+        {accessory ?? (
+          <span className="hidden items-center gap-1 text-[0.6875rem] text-muted-foreground sm:flex">
+            <Kbd>↵</Kbd> send <span className="mx-1 opacity-40">·</span> <Kbd>⇧↵</Kbd> new line
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1.5">
           {busy && onStop && (
             <Button type="button" variant="secondary" size="icon-sm" className="rounded-full" onClick={onStop} title="Stop" aria-label="Stop">

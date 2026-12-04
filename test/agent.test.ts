@@ -45,6 +45,15 @@ describe("the agent builds an icon with its tools", () => {
     await rm(home, { recursive: true, force: true });
   });
 
+  it("starts an icon in the style the person picked, or leaves the choice to the AI", async () => {
+    const picked = await icons.icon(await icons.create(agent, "account:test", "emblem"));
+    expect(picked.style).toBe("emblem");
+    expect(picked.stylePicked).toBe(true);
+    const open = await icons.icon(await icons.create(agent, "account:test"));
+    expect(open.stylePicked).toBeUndefined();
+    await expect(icons.create(agent, "account:test", "nope")).rejects.toThrow(/No style/);
+  });
+
   it("follows the dotted bolt recipe and sees previews", async () => {
     faux.setResponses([
       fauxAssistantMessage([fauxToolCall("read_skill", { name: "dotted-icons" })], { stopReason: "toolUse" }),

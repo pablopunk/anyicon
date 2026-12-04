@@ -144,7 +144,7 @@ function emblemLine(icon: Icon): string {
 
 function iconReport(icon: Icon, withDots: boolean): string {
   const lines = [
-    `"${icon.name}" style ${icon.style}, finish ${icon.finish}`,
+    `"${icon.name}" style ${icon.style}${icon.stylePicked ? " (picked by the user: keep it unless they ask for another)" : ""}, finish ${icon.finish}`,
     markSummary(icon, "full"),
     icon.small ? markSummary(icon, "small") + `\n(small mark used below ${icon.smallBelow} px)` : "small mark: none",
     `angles: ${icon.angles.join("°, ") || "none"}${icon.angles.length ? "°" : ""}`,
@@ -792,6 +792,7 @@ const PREAMBLE = `You are anyicon: you design app icons with the user by chattin
 
 How to work:
 - Ask at most one short question when the request is truly ambiguous; otherwise start designing.
+- Style: if the user picked one when starting (get_icon says so), keep it unless they ask for another. Otherwise choose the style that fits the request with set_style before designing. Switch styles whenever the user asks.
 - Read the skill of the icon's style before the first design step (read_skill), and follow its rules.
 - Build marks from straight-edged outlines (set_shape) with measured edge angles. In the dotted style the fill then places the dots and hand edits come after; in the emblem style the outlines are the mark.
 - After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.
