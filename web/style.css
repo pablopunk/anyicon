@@ -255,11 +255,14 @@ h3 { font-size: 12px; font-weight: 600; color: var(--muted); }
   min-width: 0;
 }
 .settings p { font-size: 12px; margin-top: calc(-1 * var(--s2)); }
-.settings fieldset { min-width: 0; margin-inline: var(--s4); border: 0; border-top: 1px solid var(--line); padding: var(--s4) 0 0; display: flex; flex-direction: column; gap: var(--s2); }
+.settings fieldset { min-width: 0; margin-inline: var(--s4); border: 0; border-bottom: 1px solid var(--line); padding: 0 0 var(--s4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
+.settings fieldset > * { align-self: stretch; }
+.settings fieldset > .btn { align-self: flex-start; }
+.settings a { color: var(--accent); }
+.account { display: flex; align-items: center; justify-content: space-between; height: var(--control); padding: 0 var(--s1) 0 var(--s3); border-radius: var(--r-md); background: var(--well); border: 1px solid var(--line); }
 .settings legend { float: left; padding: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
 .settings fieldset p { margin: 0; }
 .key-row { display: flex; gap: var(--s2); }
-.key-row select { flex: 0 0 38%; }
 .key-row input { flex: 1; }
 .dialog-actions { display: flex; justify-content: flex-end; }
 

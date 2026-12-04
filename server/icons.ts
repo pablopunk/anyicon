@@ -4,6 +4,8 @@ import { blankIcon } from "../src/icon/model";
 import { IconDoc, LibraryDoc, type LibraryItem, plain } from "./docs";
 import { BACKGROUND, type Settings } from "./harness";
 
+export type Agent = { model: NonNullable<Settings["model"]>; thinkingLevel?: Settings["thinkingLevel"] };
+
 export class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -13,17 +15,11 @@ export class HttpError extends Error {
   }
 }
 
-export function createIcons(harness: Harness, settings: () => Promise<Settings>) {
+export function createIcons(harness: Harness) {
   async function conversation(id: number): Promise<Conversation> {
     const found = await harness.conversation(id as ConversationId, BACKGROUND);
     if (!found) throw new HttpError(404, "No such icon.");
     return found;
-  }
-
-  async function agentChoice() {
-    const { model, thinkingLevel } = await settings();
-    if (!model) throw new HttpError(409, "Choose a model in settings first.");
-    return { model, ...(thinkingLevel && { thinkingLevel }) };
   }
 
   async function library(): Promise<LibraryItem[]> {
@@ -33,8 +29,7 @@ export function createIcons(harness: Harness, settings: () => Promise<Settings>)
   return {
     library,
 
-    async create(): Promise<number> {
-      const agent = await agentChoice();
+    async create(agent: Agent): Promise<number> {
       const created = await harness.createConversation(
         {
           ownership: { kind: "ownerless" },
@@ -52,7 +47,7 @@ export function createIcons(harness: Harness, settings: () => Promise<Settings>)
     },
 
     /** A variant: a fork at `entryId` (default: the newest entry), starting with the icon as it was there. */
-    async fork(id: number, entryId?: number): Promise<number> {
+    async fork(agent: Agent, id: number, entryId?: number): Promise<number> {
       const parent = await conversation(id);
       const at =
         entryId ?? (await parent.entries({ order: "descending" }, 1, undefined, BACKGROUND)).items[0]?.id ?? undefined;
@@ -67,14 +62,14 @@ export function createIcons(harness: Harness, settings: () => Promise<Settings>)
       const options = { ownership: { kind: "ownerless" as const }, init };
       const created =
         at === undefined
-          ? await harness.createConversation({ ...options, agent: await agentChoice() }, BACKGROUND)
+          ? await harness.createConversation({ ...options, agent }, BACKGROUND)
           : await parent.fork(at as never, options, BACKGROUND);
       return Number(created.id);
     },
 
-    async send(id: number, text: string, requestId: string): Promise<void> {
+    /** Runs on the sender's model and sign-in: whoever writes next pays for the turn. */
+    async send(wanted: Agent, id: number, text: string, requestId: string): Promise<void> {
       const target = await conversation(id);
-      const wanted = await agentChoice();
       const current = await target.agent(BACKGROUND);
       if (current.model?.provider !== wanted.model.provider || current.model?.modelId !== wanted.model.modelId)
         await target.configure(wanted, BACKGROUND);

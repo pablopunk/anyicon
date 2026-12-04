@@ -4,8 +4,8 @@ import { api } from "./live";
 type ModelRef = { provider: string; modelId: string };
 type SettingsValue = { model?: ModelRef; thinkingLevel?: string };
 type ModelOption = ModelRef & { name: string; images: boolean; reasoning: boolean };
-type Provider = { id: string; name: string; configured: boolean };
-type SettingsData = { settings: SettingsValue; models: ModelOption[]; providers: Provider[] };
+type Account = { signedIn: boolean; login: { authUrl: string; error?: string } | null };
+type SettingsData = { settings: SettingsValue; models: ModelOption[]; account: Account };
 
 export function useSettings() {
   const [data, setData] = useState<SettingsData | null>(null);
@@ -16,11 +16,76 @@ export function useSettings() {
 
 const key = (m: ModelRef) => `${m.provider}/${m.modelId}`;
 
+/** Sign in with ChatGPT. OpenAI sends the browser back to 127.0.0.1, which doesn't load here, so the person pastes that address. */
+function ChatGPT({ account, reload }: { account: Account; reload: () => Promise<void> }) {
+  const [authUrl, setAuthUrl] = useState(account.login?.authUrl ?? null);
+  const [pasted, setPasted] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const act = (work: () => Promise<void>) => async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const start = act(async () => setAuthUrl((await api<{ authUrl: string }>("/api/login", "POST")).authUrl));
+  const finish = act(async () => {
+    try {
+      await api("/api/login", "PUT", { url: pasted });
+    } finally {
+      setAuthUrl(null); // a failed paste ends that sign-in; the next one starts fresh
+      setPasted("");
+    }
+    await reload();
+  });
+  const signOut = act(async () => {
+    await api("/api/login", "DELETE");
+    await reload();
+  });
+
+  if (account.signedIn)
+    return (
+      <div className="account">
+        <span>Signed in with ChatGPT</span>
+        <button type="button" className="btn ghost small" onClick={signOut} disabled={busy}>
+          Sign out
+        </button>
+      </div>
+    );
+  return (
+    <>
+      {!authUrl ? (
+        <button type="button" className="btn primary" onClick={start} disabled={busy}>
+          Sign in with ChatGPT
+        </button>
+      ) : (
+        <>
+          <p className="muted">
+            1. <a href={authUrl} target="_blank" rel="noreferrer">Open ChatGPT sign-in</a> and approve.
+            <br />
+            2. You land on a page that doesn't load. Copy its whole address and paste it here.
+          </p>
+          <div className="key-row">
+            <input value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="http://127.0.0.1:1455/auth/callback?…" aria-label="Address after sign-in" />
+            <button type="button" className="btn primary" onClick={finish} disabled={busy || !pasted.trim()}>
+              Connect
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p className="tool-error">{error}</p>}
+    </>
+  );
+}
+
 export function Settings({ settings, onClose }: { settings: ReturnType<typeof useSettings>; onClose: () => void }) {
   const data = settings.data;
-  const [provider, setProvider] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const current = settings.value.model;
 
   async function choose(value: string) {
@@ -30,33 +95,27 @@ export function Settings({ settings, onClose }: { settings: ReturnType<typeof us
     await settings.reload();
   }
 
-  async function saveKey() {
-    setError(null);
-    try {
-      await api("/api/keys", "PUT", { provider, key: apiKey });
-      setApiKey("");
-      await settings.reload();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
-  const models = [...(data?.models ?? [])].sort((a, b) => Number(b.images) - Number(a.images) || key(a).localeCompare(key(b)));
+  const models = [...(data?.models ?? [])].sort((a, b) => Number(b.images) - Number(a.images) || a.name.localeCompare(b.name));
   return (
     <div className="overlay" onClick={onClose}>
       <dialog open className="settings" onClick={(e) => e.stopPropagation()} aria-label="Settings">
         <header className="dialog-header">
           <h2>Settings</h2>
         </header>
+        <fieldset>
+          <legend>Account</legend>
+          <p className="muted">Your sign-in stays on this server and only this browser uses it.</p>
+          {data && <ChatGPT account={data.account} reload={settings.reload} />}
+        </fieldset>
         <label>
           Model
-          <select value={current ? key(current) : ""} onChange={(e) => void choose(e.target.value)}>
+          <select value={current ? key(current) : ""} onChange={(e) => void choose(e.target.value)} disabled={!models.length}>
             <option value="" disabled>
-              {models.length ? "Choose a model" : "Add a provider key below"}
+              {models.length ? "Choose a model" : "Sign in first"}
             </option>
             {models.map((m) => (
               <option key={key(m)} value={key(m)}>
-                {m.name} — {m.provider}
+                {m.name}
                 {m.images ? "" : " (can't see previews)"}
               </option>
             ))}
@@ -75,28 +134,8 @@ export function Settings({ settings, onClose }: { settings: ReturnType<typeof us
             ))}
           </select>
         </label>
-        <fieldset>
-          <legend>Provider key</legend>
-          <p className="muted">Keys from your environment are used automatically. Keys saved here stay in ~/.anyicon/credentials.json.</p>
-          <div className="key-row">
-            <select value={provider} onChange={(e) => setProvider(e.target.value)} aria-label="Provider">
-              <option value="">Provider</option>
-              {data?.providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.configured ? " ✓" : ""}
-                </option>
-              ))}
-            </select>
-            <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="API key" aria-label="API key" />
-            <button type="button" className="btn" onClick={() => void saveKey()} disabled={!provider}>
-              {apiKey ? "Save" : "Remove"}
-            </button>
-          </div>
-          {error && <p className="tool-error">{error}</p>}
-        </fieldset>
         <div className="dialog-actions">
-          <button type="button" className="btn primary" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             Done
           </button>
         </div>

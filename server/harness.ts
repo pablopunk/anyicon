@@ -2,13 +2,12 @@
  * The only place the Pi Durable Harness opens (tau's `harness/open.ts` pattern). Pi Durable is experimental, so its
  * API stays behind this module and `conversations.ts`.
  */
-import { access, chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Credential, CredentialInfo, CredentialStore, ThinkingLevel } from "@earendil-works/pi-ai";
-import type { Models, MutableModels } from "@earendil-works/pi-ai/models";
-import { builtinModels } from "@earendil-works/pi-ai/providers/all";
+import { createModels, type Models, type MutableModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { iconExtension } from "./tools";
@@ -35,7 +34,7 @@ async function writeJsonAtomic(path: string, value: unknown, mode = 0o644): Prom
   await rename(temp, path);
 }
 
-/** Provider keys pasted into the settings dialog, in one 0600 JSON file. Writes are serialized. */
+/** Sign-ins (OAuth tokens, keyed `chatgpt-<user>`), in one 0600 JSON file. Writes are serialized. */
 export class FileCredentialStore implements CredentialStore {
   #queue: Promise<unknown> = Promise.resolve();
   constructor(readonly path: string) {}
@@ -84,13 +83,9 @@ export function settingsStore(home: string) {
   };
 }
 
+/** No ambient keys: models come only from each person's own sign-in (see users.ts). */
 export function createAppModels(credentials: CredentialStore): MutableModels {
-  const fileExists = (path: string) =>
-    access(path.replace(/^~(?=$|\/)/, homedir())).then(
-      () => true,
-      () => false,
-    );
-  return builtinModels({ credentials, authContext: { env: async (name) => process.env[name], fileExists } });
+  return createModels({ credentials, authContext: { env: async () => undefined, fileExists: async () => false } });
 }
 
 export type OpenOptions = { home: string; models: Models };

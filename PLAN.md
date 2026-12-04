@@ -13,9 +13,11 @@ every control through tools.
   does it: one `openAgentHarness()` that is the only place a Harness opens, a registry of extensions, app
   state in `defineDoc` documents committed with the transcript, `conversation.watch()` ops pushed to the
   browser over one WebSocket and applied there with `applyImmutable`. Crash recovery is `harness.resume()`.
-- **No hardcoded models.** `builtinModels()` from pi-ai lists every provider; the settings dialog lists
-  `models.getAvailable()` (providers with a key in the environment or pasted into the dialog) and stores the
-  choice in `~/.anyicon/settings.json`. Keys pasted in the UI go to `~/.anyicon/credentials.json` (0600).
+- **No hardcoded models, no API keys.** People sign in with ChatGPT (pi-ai's OpenAI OAuth, pasting the
+  127.0.0.1 callback address back). Each browser has a cookie; its sign-in becomes its own provider,
+  `chatgpt-<user>`, a copy of pi-ai's OpenAI provider, so `credentials.json` (0600) keys sign-ins apart and a
+  turn runs on its sender's subscription. The settings dialog lists `models.getAvailable()` for that provider;
+  the choice goes to `users/<user>/settings.json`.
 - **One geometry, every output.** The icon is a JSON document. A pure TypeScript module (`src/icon`) turns it
   into SVG; the server rasterizes that SVG with resvg. The browser preview, the model's previews and every
   exported file come from the same function, so nothing drifts. Vector first, raster from it.
@@ -38,6 +40,7 @@ server/
   raster.ts      SVG → PNG (resvg), PNG compose/upscale, contact sheets for the model
   export.ts      the export matrix → zip (fflate), .icns/.ico encoders
   icons.ts       conversations as icons: create, fork (variant), send, stop, delete
+  users.ts       cookie identity, per-browser ChatGPT sign-in and settings
   api.ts         REST + live socket
   faux.ts        ANYICON_FAUX=1: a scripted model for trying and testing without a provider
 web/             React + Vite: sidebar library, chat, preview, export, settings dialog
@@ -108,8 +111,8 @@ Styles plug in through `src/icon/styles`: a style has an id, defaults, a mark re
 
 ## Storage
 
-`~/.anyicon/`: `anyicon.sqlite` (Pi Durable: transcripts, IconDoc, LibraryDoc), `settings.json`,
-`credentials.json`, `exports/` (built zips, cache only).
+`~/.anyicon/`: `anyicon.sqlite` (Pi Durable: transcripts, IconDoc, LibraryDoc), `credentials.json` (sign-ins),
+`users/<user>/settings.json`, `device-id` (this installation, for OpenAI), `exports/` (built zips, cache only).
 
 ## Export matrix (one zip)
 

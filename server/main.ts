@@ -4,28 +4,27 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { createApi } from "./api";
-import { BACKGROUND, createAppModels, FileCredentialStore, homeDir, openAnyiconHarness, settingsStore } from "./harness";
+import { BACKGROUND, createAppModels, FileCredentialStore, homeDir, openAnyiconHarness } from "./harness";
 import { installFaux } from "./faux";
 import { createIcons } from "./icons";
 import { exportTarget } from "./tools";
+import { createUsers } from "./users";
 
 const home = homeDir();
 const port = Number(process.env.PORT ?? 5323);
 const host = process.env.HOST ?? "127.0.0.1";
 const credentials = new FileCredentialStore(join(home, "credentials.json"));
 const models = createAppModels(credentials);
-const settings = settingsStore(home);
 exportTarget.dir = join(home, "exports");
-if (process.env.ANYICON_FAUX) {
-  const model = installFaux(models);
-  if (!(await settings.read()).model) await settings.write({ model });
-}
+const shared = process.env.ANYICON_FAUX ? installFaux(models) : undefined;
+const users = createUsers(home, models);
+await users.restore(await credentials.list());
 
 const harness = await openAnyiconHarness({ home, models });
-const icons = createIcons(harness, settings.read);
+const icons = createIcons(harness);
 await icons.ensureLibrary();
 
-const api = createApi({ icons, models, credentials, settings, webRoot: fileURLToPath(new URL("../dist", import.meta.url)) });
+const api = createApi({ icons, models, users, shared, webRoot: fileURLToPath(new URL("../dist", import.meta.url)) });
 const server = createServer((request, response) => void api.handle(request, response));
 const sockets = new WebSocketServer({ server, path: "/api/live" });
 sockets.on("connection", (socket) => void api.live(socket));

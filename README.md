@@ -15,9 +15,12 @@ mise exec -- pnpm build      # the web app
 mise exec -- pnpm start      # http://localhost:5323
 ```
 
-Open the settings (⚙), pick a model and, if your provider key is not in the environment (`OPENAI_API_KEY`,
-`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, …), paste it there. Pick a model that reads images: the AI judges the icon
-from rendered previews.
+Open the settings (⚙), sign in with ChatGPT and pick a model that reads images: the AI judges the icon from rendered
+previews. OpenAI sends you back to `http://127.0.0.1:1455/…`, which won't load when anyicon runs on another machine:
+copy that address and paste it into the dialog. There are no API keys.
+
+Each browser is its own person: a cookie ties it to its sign-in and model choice, stored on the server. A message runs
+on the sender's subscription. The icon library itself is shared by everyone who opens the page.
 
 - `pnpm dev`: server with reload plus Vite on http://localhost:5173.
 - `ANYICON_FAUX=1 pnpm start`: a scripted model that builds a dotted bolt with the real tools; no provider needed.
@@ -47,9 +50,8 @@ podman build -t anyicon -f Containerfile .
 podman run -d -p 5323:5323 -v anyicon-data:/data anyicon
 ```
 
-Everything lives in `/data` (chats, icons, settings, saved keys), so keep it on a volume. Provider keys can also come
-in as environment variables (`-e ANTHROPIC_API_KEY=…`). The app has no login: keep it on your LAN or behind a proxy
-with auth.
+Everything lives in `/data` (chats, icons, sign-ins, settings), so keep it on a volume. Anyone who reaches the page
+can use the app: keep it on your LAN or behind a proxy with auth.
 
 On Proxmox VE 9.1+, save the image with `podman save --format oci-archive -o anyicon.tar anyicon`, upload it as a
 container template, create the container from it, and add a mount point at `/data`.

@@ -7,7 +7,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IconDoc, LibraryDoc } from "../server/docs";
 import { BACKGROUND, openAnyiconHarness } from "../server/harness";
-import { createIcons } from "../server/icons";
+import { type Agent, createIcons } from "../server/icons";
 
 const BOLT = {
   id: "bolt",
@@ -30,11 +30,13 @@ describe("the agent builds an icon with its tools", () => {
   let home: string;
   let harness: Awaited<ReturnType<typeof openAnyiconHarness>>;
   let icons: ReturnType<typeof createIcons>;
+  let agent: Agent;
 
   beforeAll(async () => {
     home = await mkdtemp(join(tmpdir(), "anyicon-test-"));
     harness = await openAnyiconHarness({ home, models });
-    icons = createIcons(harness, async () => ({ model: { provider: "faux", modelId: faux.getModel().id } }));
+    icons = createIcons(harness);
+    agent = { model: { provider: "faux", modelId: faux.getModel().id } };
     await icons.ensureLibrary();
   });
   afterAll(async () => {
@@ -57,8 +59,8 @@ describe("the agent builds an icon with its tools", () => {
         return fauxAssistantMessage(fauxText("A dotted bolt."));
       },
     ]);
-    const id = await icons.create();
-    await icons.send(id, "make a dotted lightning bolt", "r1");
+    const id = await icons.create(agent);
+    await icons.send(agent, id, "make a dotted lightning bolt", "r1");
     const conversation = (await harness.conversation(id as ConversationId, BACKGROUND))!;
     await conversation.waitForIdle(BACKGROUND);
 
@@ -76,13 +78,13 @@ describe("the agent builds an icon with its tools", () => {
     expect(library?.items.find((item) => item.id === id)?.title).toBe("Bolt");
 
     // A variant forked from the newest entry starts with the same icon and continues on its own.
-    const variant = await icons.fork(id);
+    const variant = await icons.fork(agent, id);
     expect((await icons.icon(variant)).dots).toHaveLength(39);
     expect((await icons.icon(variant)).name).toBe("Bolt variant");
 
     // A variant forked from the first message starts with the icon as it was then: empty.
     const first = (await conversation.entries({ order: "ascending" }, 50, undefined, BACKGROUND)).items.find((e) => e.kind === "pi.user")!;
-    const early = await icons.fork(id, Number(first.id));
+    const early = await icons.fork(agent, id, Number(first.id));
     expect((await harness.snapshot(IconDoc, early as ConversationId, BACKGROUND))?.icon.dots).toHaveLength(0);
   });
 });

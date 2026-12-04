@@ -8,14 +8,16 @@ import type { WatchHandle } from "@earendil-works/pi-durable";
 import type { WebSocket } from "ws";
 import type { Icon } from "../src/icon/model";
 import { exportZip } from "./export";
-import type { FileCredentialStore, Settings } from "./harness";
-import { HttpError, type Icons } from "./icons";
+import type { Settings } from "./harness";
+import { type Agent, HttpError, type Icons } from "./icons";
+import type { User, Users } from "./users";
 
 type Deps = {
   icons: Icons;
   models: Models;
-  credentials: FileCredentialStore;
-  settings: { read(): Promise<Settings>; write(settings: Settings): Promise<void> };
+  users: Users;
+  /** A model everyone may use without signing in (the scripted dev model). */
+  shared?: { provider: string; modelId: string };
   webRoot: string;
 };
 
@@ -42,7 +44,7 @@ const TYPES: Record<string, string> = {
 };
 
 export function createApi(deps: Deps) {
-  const { icons, models, credentials, settings } = deps;
+  const { icons, models, users, shared } = deps;
 
   async function libraryWithIcons() {
     const items = (await icons.library()).filter((item) => item.deletedAt === undefined);
@@ -52,8 +54,11 @@ export function createApi(deps: Deps) {
     return withIcons.sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  async function modelList() {
-    const available = await models.getAvailable();
+  async function modelList(user: User) {
+    const available = [
+      ...(await models.getAvailable(user.provider)),
+      ...(shared ? await models.getAvailable(shared.provider) : []),
+    ];
     return available.map((m) => ({
       provider: m.provider,
       modelId: m.id,
@@ -63,25 +68,38 @@ export function createApi(deps: Deps) {
     }));
   }
 
-  async function route(request: IncomingMessage, response: ServerResponse, path: string, method: string) {
+  async function agentOf(user: User): Promise<Agent> {
+    const { model = shared, thinkingLevel } = await user.settings.read();
+    if (!model) throw new HttpError(409, "Sign in with ChatGPT and choose a model in settings first.");
+    if (model.provider !== shared?.provider && model.provider !== user.provider) throw new HttpError(409, "Choose a model in settings.");
+    return { model, ...(thinkingLevel && { thinkingLevel }) };
+  }
+
+  async function route(user: User, request: IncomingMessage, response: ServerResponse, path: string, method: string) {
     if (path === "/api/library" && method === "GET") return send(response, 200, await libraryWithIcons());
-    if (path === "/api/icons" && method === "POST") return send(response, 200, { id: await icons.create() });
+    if (path === "/api/icons" && method === "POST") return send(response, 200, { id: await icons.create(await agentOf(user)) });
     if (path === "/api/settings" && method === "GET") {
-      const providers = await Promise.all(
-        models.getProviders().map(async (p) => ({ id: p.id, name: p.name, configured: (await models.getAuth(p.id).catch(() => undefined)) !== undefined })),
-      );
-      return send(response, 200, { settings: await settings.read(), models: await modelList(), providers });
+      const settings = await user.settings.read();
+      return send(response, 200, {
+        settings: { ...settings, model: settings.model ?? shared },
+        models: await modelList(user),
+        account: await users.status(user),
+      });
     }
     if (path === "/api/settings" && method === "PUT") {
       const next = (await body(request)) as Settings;
-      await settings.write({ ...(await settings.read()), ...next });
+      if (next.model && next.model.provider !== user.provider && next.model.provider !== shared?.provider)
+        throw new HttpError(400, "That model isn't yours to use.");
+      await user.settings.write({ ...(await user.settings.read()), ...next });
       return send(response, 200, { ok: true });
     }
-    if (path === "/api/keys" && method === "PUT") {
-      const { provider, key } = (await body(request)) as { provider?: string; key?: string };
-      if (!provider || !models.getProviders().some((p) => p.id === provider)) throw new HttpError(400, "Unknown provider.");
-      if (key) await credentials.modify(provider, async () => ({ type: "api_key", key: key.trim() }));
-      else await credentials.delete(provider);
+    if (path === "/api/login" && method === "POST") return send(response, 200, { authUrl: await users.startLogin(user) });
+    if (path === "/api/login" && method === "PUT") {
+      await users.finishLogin(user, String((await body(request)).url ?? ""));
+      return send(response, 200, { ok: true });
+    }
+    if (path === "/api/login" && method === "DELETE") {
+      await users.logout(user);
       return send(response, 200, { ok: true });
     }
     const match = /^\/api\/icons\/(\d+)(?:\/([a-z.]+))?$/.exec(path);
@@ -96,7 +114,7 @@ export function createApi(deps: Deps) {
     if (action === "messages" && method === "POST") {
       const { text, requestId } = (await body(request)) as { text?: string; requestId?: string };
       if (!text?.trim()) throw new HttpError(400, "Empty message.");
-      await icons.send(id, text, requestId ?? randomUUID());
+      await icons.send(await agentOf(user), id, text, requestId ?? randomUUID());
       return send(response, 200, { ok: true });
     }
     if (action === "stop" && method === "POST") {
@@ -105,7 +123,7 @@ export function createApi(deps: Deps) {
     }
     if (action === "fork" && method === "POST") {
       const { entryId } = (await body(request)) as { entryId?: number };
-      return send(response, 200, { id: await icons.fork(id, entryId) });
+      return send(response, 200, { id: await icons.fork(await agentOf(user), id, entryId) });
     }
     if (action === "export.zip" && method === "GET") {
       const { name, zip } = exportZip(await icons.icon(id));
@@ -132,7 +150,8 @@ export function createApi(deps: Deps) {
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const url = new URL(request.url ?? "/", "http://localhost");
     try {
-      if (url.pathname.startsWith("/api/")) await route(request, response, url.pathname, request.method ?? "GET");
+      const user = users.identify(request, response);
+      if (url.pathname.startsWith("/api/")) await route(user, request, response, url.pathname, request.method ?? "GET");
       else await serveStatic(response, url.pathname);
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 500;
