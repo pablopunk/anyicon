@@ -82,7 +82,7 @@ function App() {
                   setMenu({ id: item.id, x: e.clientX, y: e.clientY });
                 }}
               >
-                {item.icon && item.icon.dots.length > 0 ? <IconImage icon={item.icon} size={40} /> : <span className="empty" />}
+                {item.icon && item.icon.dots.length > 0 ? <IconImage icon={item.icon} size={40} variant="full" /> : <span className="empty" />}
               </a>
             </li>
           ))}

@@ -4,7 +4,7 @@ import { iconSvg, type RenderOptions } from "../src/icon/render";
 
 /** The shared renderer, inline: the same SVG the exports are rasterized from. */
 export const IconImage = memo(function IconImage({ icon, size, ...options }: { icon: Icon; size: number } & RenderOptions) {
-  const svg = useMemo(() => iconSvg(icon, { ...options, size }), [icon, size, options.shape, options.color, options.markScale]);
+  const svg = useMemo(() => iconSvg(icon, { ...options, size }), [icon, size, options.shape, options.color, options.markScale, options.variant]);
   return <span className="icon-image" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: svg }} />;
 });
 
