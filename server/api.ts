@@ -105,6 +105,7 @@ export function createApi(deps: Deps) {
       return send(response, 200, { ok: true });
     }
     if (action === "icon" && method === "GET") return send(response, 200, await icons.icon(id));
+    if (action === "snapshot" && method === "GET") return send(response, 200, await icons.snapshot(id));
     if (action === "messages" && method === "POST") {
       const { text, requestId } = (await body(request)) as { text?: string; requestId?: string };
       if (!text?.trim()) throw new HttpError(400, "Empty message.");
@@ -175,8 +176,12 @@ export function createApi(deps: Deps) {
     library?.start(async () => out({ type: "library", items: await libraryWithIcons(user) }));
 
     socket.on("message", async (raw) => {
+      let sub: number | undefined;
       try {
-        const message = JSON.parse(String(raw)) as { type: string; id?: number };
+        const message = JSON.parse(String(raw)) as { type: string; id?: number; sub?: number };
+        // The browser's number for this open, echoed on everything it causes, so it can drop what a stopped watch
+        // still sends (a callback already running when stop() is called finishes anyway).
+        sub = message.sub;
         const mine = ++generation;
         await stopAll();
         if (message.type !== "open" || message.id === undefined) return;
@@ -190,14 +195,14 @@ export function createApi(deps: Deps) {
           return;
         }
         watches = [view as WatchHandle<unknown>, ...(icon ? [icon as WatchHandle<unknown>] : [])];
-        out({ type: "view", id, ops: [["r", view.value]] });
-        view.start(async (_value, ops) => out({ type: "view", id, ops }));
+        out({ type: "view", id, sub, ops: [["r", view.value]] });
+        view.start(async (_value, ops) => out({ type: "view", id, sub, ops }));
         if (icon) {
-          out({ type: "icon", id, icon: (icon.value as { icon: Icon } | null)?.icon ?? null });
-          icon.start(async (value) => out({ type: "icon", id, icon: (value as { icon: Icon } | null)?.icon ?? null }));
+          out({ type: "icon", id, sub, icon: (icon.value as { icon: Icon } | null)?.icon ?? null });
+          icon.start(async (value) => out({ type: "icon", id, sub, icon: (value as { icon: Icon } | null)?.icon ?? null }));
         }
       } catch (error) {
-        out({ type: "error", error: error instanceof Error ? error.message : String(error) });
+        out({ type: "error", sub, error: error instanceof Error ? error.message : String(error) });
       }
     });
     socket.on("close", () => {

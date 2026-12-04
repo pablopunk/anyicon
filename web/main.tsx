@@ -6,7 +6,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Chat, Composer, STARTERS } from "./chat";
-import { api, type LiveState, openIcon, useLive } from "./live";
+import { api, type LiveState, openIcon, prefetch, useLive } from "./live";
 import { IconImage, Preview } from "./preview";
 import { Settings, useSettings } from "./settings";
 import "./style.css";
@@ -80,6 +80,9 @@ function Rail({ live, id, onVariant, onDelete, onSettings }: {
                       href={`#/icon/${item.id}`}
                       aria-current={item.id === id}
                       aria-label={item.title}
+                      onPointerEnter={() => prefetch(item.id)}
+                      onFocus={() => prefetch(item.id)}
+                      onPointerDown={() => prefetch(item.id)}
                       className={cn(
                         "grid size-11 place-items-center rounded-[0.9rem] transition-all hover:scale-105",
                         item.id === id ? "drop-shadow-[0_6px_14px_var(--glow)]" : "opacity-55 saturate-50 hover:opacity-100 hover:saturate-100",
@@ -197,7 +200,7 @@ function App() {
           <Welcome connecting={live.library === null} onStart={start} />
         ) : (
           <>
-            <Chat id={id} live={live} onBranch={(entryId) => variant(id, entryId)} />
+            <Chat key={id} id={id} live={live} onBranch={(entryId) => variant(id, entryId)} />
             <Preview icon={live.icon} id={id} title={open.title} busy={busy} />
           </>
         )}

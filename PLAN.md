@@ -13,6 +13,10 @@ every control through tools.
   does it: one `openAgentHarness()` that is the only place a Harness opens, a registry of extensions, app
   state in `defineDoc` documents committed with the transcript, `conversation.watch()` ops pushed to the
   browser over one WebSocket and applied there with `applyImmutable`. Crash recovery is `harness.resume()`.
+- **Instant switching, stale-while-revalidate.** The browser keeps the last view and icon of recent conversations
+  (in memory, LRU) and prefetches `/api/icons/:id/snapshot` on hover, so an open shows at once; the server's
+  snapshot then replaces it. Each open carries a `sub` number the server echoes; the browser drops other numbers
+  and applies ops only on its own subscription's snapshot, never on cached data.
 - **No hardcoded models, no API keys; ChatGPT is the account.** People sign in with ChatGPT (pi-ai's OpenAI
   OAuth, pasting the 127.0.0.1 callback address back). The token's `sub` names the account; a session cookie
   binds each browser to one (`sessions.json`). An account's sign-in is its own provider, `chatgpt-<account>`, a

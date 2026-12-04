@@ -102,6 +102,15 @@ export function createIcons(harness: Harness) {
       await harness.commit(async (tx) => void (await tx.doc(LibraryDoc)), BACKGROUND);
     },
 
+    /** The conversation view and icon as they are now, for the browser to show while the live socket catches up. */
+    async snapshot(id: number) {
+      const view = await (await conversation(id)).watch(BACKGROUND);
+      const value = view.value;
+      await view.stop();
+      const state = await harness.snapshot(IconDoc, id as ConversationId, BACKGROUND);
+      return { view: plain(value), icon: state ? plain(state.icon) : null };
+    },
+
     watchConversation: async (id: number) => (await conversation(id)).watch(BACKGROUND),
     watchIcon: (id: number) => harness.watchDoc(IconDoc, id as ConversationId, BACKGROUND),
     watchLibrary: () => harness.watchDoc(LibraryDoc, BACKGROUND),
