@@ -39,3 +39,17 @@ See [PLAN.md](PLAN.md). In short: [Pi Durable](https://earendil.com/posts/pi-dur
 many conversations, forks = icon variants) on SQLite; one pure TypeScript renderer (`src/icon`) turns the icon document
 into SVG for the browser, the model's previews and every exported file; resvg rasterizes it. The AI's rules live in
 `skills/`.
+
+## Container
+
+```sh
+podman build -t anyicon -f Containerfile .
+podman run -d -p 5323:5323 -v anyicon-data:/data anyicon
+```
+
+Everything lives in `/data` (chats, icons, settings, saved keys), so keep it on a volume. Provider keys can also come
+in as environment variables (`-e ANTHROPIC_API_KEY=…`). The app has no login: keep it on your LAN or behind a proxy
+with auth.
+
+On Proxmox VE 9.1+, save the image with `podman save --format oci-archive -o anyicon.tar anyicon`, upload it as a
+container template, create the container from it, and add a mount point at `/data`.

@@ -11,6 +11,7 @@ import { exportTarget } from "./tools";
 
 const home = homeDir();
 const port = Number(process.env.PORT ?? 5323);
+const host = process.env.HOST ?? "127.0.0.1";
 const credentials = new FileCredentialStore(join(home, "credentials.json"));
 const models = createAppModels(credentials);
 const settings = settingsStore(home);
@@ -29,7 +30,7 @@ const server = createServer((request, response) => void api.handle(request, resp
 const sockets = new WebSocketServer({ server, path: "/api/live" });
 sockets.on("connection", (socket) => void api.live(socket));
 
-server.listen(port, "127.0.0.1", () => console.log(`anyicon on http://localhost:${port} (data in ${home})`));
+server.listen(port, host, () => console.log(`anyicon on http://${host}:${port} (data in ${home})`));
 
 harness.closed.then((end) => {
   if (end.reason === "failed") {
