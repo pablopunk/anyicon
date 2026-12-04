@@ -38,13 +38,28 @@ function App() {
     work().catch((e: Error) => setError(e.message));
   };
   const create = run(async () => go((await api<{ id: number }>("/api/icons", "POST")).id));
-  const variant = (entryId?: number) =>
-    run(async () => go((await api<{ id: number }>(`/api/icons/${id}/fork`, "POST", { entryId })).id))();
-  const remove = run(async () => {
-    if (id === null || !confirm("Delete this icon?")) return;
-    await api(`/api/icons/${id}`, "DELETE");
-    go(null);
-  });
+  const variant = (of: number, entryId?: number) =>
+    run(async () => go((await api<{ id: number }>(`/api/icons/${of}/fork`, "POST", { entryId })).id))();
+  const remove = (which: number) =>
+    run(async () => {
+      if (!confirm("Delete this icon?")) return;
+      await api(`/api/icons/${which}`, "DELETE");
+      if (which === id) go(null);
+    })();
+  const [menu, setMenu] = useState<{ id: number; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && close();
+    addEventListener("pointerdown", close);
+    addEventListener("keydown", onKey);
+    addEventListener("blur", close);
+    return () => {
+      removeEventListener("pointerdown", close);
+      removeEventListener("keydown", onKey);
+      removeEventListener("blur", close);
+    };
+  }, [menu]);
 
   const open = live.library?.find((item) => item.id === id);
   return (
@@ -58,7 +73,15 @@ function App() {
         <ul>
           {live.library?.map((item) => (
             <li key={item.id}>
-              <a href={`#/icon/${item.id}`} aria-current={item.id === id} title={item.title}>
+              <a
+                href={`#/icon/${item.id}`}
+                aria-current={item.id === id}
+                title={item.title}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenu({ id: item.id, x: e.clientX, y: e.clientY });
+                }}
+              >
                 {item.icon && item.icon.dots.length > 0 ? <IconImage icon={item.icon} size={40} /> : <span className="empty" />}
               </a>
             </li>
@@ -83,9 +106,19 @@ function App() {
         </main>
       ) : (
         <>
-          <Chat id={id} title={open.title} live={live} onBranch={(entryId) => variant(entryId)} onVariant={() => variant()} onDelete={remove} />
+          <Chat id={id} title={open.title} live={live} onBranch={(entryId) => variant(id, entryId)} />
           <Preview icon={live.icon} id={id} />
         </>
+      )}
+      {menu && (
+        <div className="menu" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
+          <button type="button" role="menuitem" onClick={() => (setMenu(null), variant(menu.id))} title="Fork this chat into a variant of the icon">
+            Variant
+          </button>
+          <button type="button" role="menuitem" className="danger" onClick={() => (setMenu(null), remove(menu.id))}>
+            Delete
+          </button>
+        </div>
       )}
       {error && (
         <div className="toast" role="alert" onClick={() => setError(null)}>

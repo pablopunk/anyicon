@@ -133,11 +133,9 @@ type ChatProps = {
   title: string;
   live: LiveState;
   onBranch: (entryId: number) => void;
-  onVariant: () => void;
-  onDelete: () => void;
 };
 
-export function Chat({ id, title, live, onBranch, onVariant, onDelete }: ChatProps) {
+export function Chat({ id, title, live, onBranch }: ChatProps) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -187,14 +185,6 @@ export function Chat({ id, title, live, onBranch, onVariant, onDelete }: ChatPro
     <main className="pane chat">
       <header className="pane-header">
         <h2>{title}</h2>
-        <div className="header-actions">
-          <button type="button" className="btn ghost" onClick={onVariant} title="Fork this chat into a variant of the icon">
-            Variant
-          </button>
-          <button type="button" className="btn ghost" onClick={onDelete} title="Delete this icon">
-            Delete
-          </button>
-        </div>
       </header>
       <div className="log" ref={scroller}>
         <div className="thread">
