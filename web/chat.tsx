@@ -15,6 +15,7 @@ const TOOL_LABELS: Record<string, string> = {
   add_dots: "Added dots",
   remove_dots: "Removed dots",
   edit_dots: "Edited dots",
+  paint_dots: "Painted dots",
   add_line: "Line",
   mirror: "Mirrored",
   center: "Centered",
@@ -36,7 +37,7 @@ const partsOf = (message: Message | undefined): Part[] =>
 function ToolChip({ part }: { part: Part }) {
   const args = part.arguments ?? {};
   const detail =
-    part.name === "rename" ? String(args.name ?? "") : part.name === "read_skill" ? String(args.name ?? "") : part.name === "set_finish" ? String(args.finish ?? "") : "";
+    part.name === "rename" || part.name === "paint_dots" ? String(args.name ?? args.color ?? "") : part.name === "read_skill" ? String(args.name ?? "") : part.name === "set_finish" ? String(args.finish ?? "") : "";
   return (
     <span className="chip" title={JSON.stringify(args, null, 1)}>
       {TOOL_LABELS[part.name ?? ""] ?? part.name}

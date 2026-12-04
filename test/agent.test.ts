@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IconDoc, LibraryDoc } from "../server/docs";
 import { BACKGROUND, openAnyiconHarness } from "../server/harness";
 import { type Agent, createIcons } from "../server/icons";
+import { iconSvg } from "../src/icon/render";
 
 const BOLT = {
   id: "bolt",
@@ -86,5 +87,33 @@ describe("the agent builds an icon with its tools", () => {
     const first = (await conversation.entries({ order: "ascending" }, 50, undefined, BACKGROUND)).items.find((e) => e.kind === "pi.user")!;
     const early = await icons.fork(agent, "account:test", id, Number(first.id));
     expect((await harness.snapshot(IconDoc, early as ConversationId, BACKGROUND))?.icon.dots).toHaveLength(0);
+  });
+
+  it("paints dots their own colors and keeps them through refills", async () => {
+    const TEAL = "#14b8a6";
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("set_grid", { box: 32, pitch: 3, dot: 2.5, y: 2.5, slant_angle: 57.1 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("set_shape", BOLT as never)], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("paint_dots", { ring: { x: 16, y: 16, from: 0, to: 5 }, color: TEAL })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("fill", {})], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("make_small", { box: 26 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Teal heart.")),
+    ]);
+    const id = await icons.create(agent, "account:test");
+    await icons.send(agent, id, "teal middle", "r-paint");
+    const conversation = (await harness.conversation(id as ConversationId, BACKGROUND))!;
+    await conversation.waitForIdle(BACKGROUND);
+
+    const icon = await icons.icon(id);
+    const teal = icon.dots.filter((d) => d.color === TEAL);
+    expect(teal.length).toBeGreaterThan(0);
+    expect(teal.length).toBeLessThan(icon.dots.length);
+    expect(teal.every((d) => Math.hypot(d.x - 16, d.y - 16) <= 6.5)).toBe(true);
+    expect(icon.small!.dots.some((d) => d.color === TEAL)).toBe(true);
+
+    const svg = iconSvg(icon, { size: 256 });
+    expect(svg).toContain(TEAL);
+    expect(svg).toContain(icon.colors.mark);
+    expect(iconSvg(icon, { size: 16, shape: "none", color: "#000000" })).not.toContain(TEAL);
   });
 });

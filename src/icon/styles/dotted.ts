@@ -27,7 +27,20 @@ export function dotsPath(dots: readonly Dot[]): string {
     .join("");
 }
 
-function renderMark(mark: Mark, { color, accent, finish, id }: MarkPaint): MarkSvg {
+/** Each color's dots are drawn with the finish in that color; the mark color is the default. */
+function renderMark(mark: Mark, paint: MarkPaint): MarkSvg {
+  const groups = new Map<string, Dot[]>();
+  for (const dot of mark.dots) {
+    const color = paint.uniform ? paint.color : (dot.color ?? paint.color);
+    groups.set(color, [...(groups.get(color) ?? []), dot]);
+  }
+  const parts = [...groups].map(([color, dots], index) =>
+    renderGroup({ ...mark, dots }, { ...paint, color, id: groups.size > 1 ? `${paint.id}c${index}` : paint.id }),
+  );
+  return { defs: parts.map((p) => p.defs).join(""), body: parts.map((p) => p.body).join("") };
+}
+
+function renderGroup(mark: Mark, { color, accent, finish, id }: MarkPaint): MarkSvg {
   const { box } = mark;
   const dots: Painted[] = mark.dots.map((dot) => {
     const at = diagonal(dot, box);

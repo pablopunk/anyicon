@@ -65,7 +65,7 @@ skills/          markdown skills the model reads on demand
   name, style: "dotted", box: 32,                    // design units = physical px of 16 pt @2x
   grid: { pitch, slant, x, y }, dot,                 // dot = full dot diameter
   shapes: [{ id, op: "add" | "cut", corners: [{x,y}] }],
-  dots: [{ x, y, r }],                               // the mark, what is drawn
+  dots: [{ x, y, r, color? }],                       // the mark, what is drawn; color overrides the mark color
   small?: { box, grid, dot, dots },                  // simplified mark for small sizes
   colors: { mark, accent, template },
   finish: "flat" | "gradient" | "glass" | "glow" | "fade" | "halftone",
@@ -88,7 +88,8 @@ Styles plug in through `src/icon/styles`: a style has an id, defaults, a mark re
 | `set_outline` | define/replace a shape from corners, edge steps (`{angle,length}`, `{angle,x}`, `{angle,y}`), ellipse or regular polygon; `op` add/cut |
 | `remove_shape` | drop a shape |
 | `fill` | fill the shapes row by row, edge to edge (rule 2), replacing the dots |
-| `add_dots` / `remove_dots` / `edit_dots` | hand edits: add, remove (all, indices, rect, near a point), move and resize, with optional snap |
+| `add_dots` / `remove_dots` / `edit_dots` | hand edits: add, remove (all, indices, rect, near a point, ring, shape), move and resize, with optional snap |
+| `paint_dots` | give selected dots their own color (or back to the mark color); refills and the small mark keep painted colors |
 | `add_line` | a row of dots from a point at a given angle and length, snapped to known angles and grid rows |
 | `mirror` | mirror dots and shapes left/right or top/bottom, flip or symmetric copy |
 | `center` | center the mark, optionally fit it to a share of the box |

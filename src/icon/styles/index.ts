@@ -11,6 +11,8 @@ export type MarkPaint = {
   finish: Finish;
   /** Prefix for SVG ids, unique per drawing so several SVGs can live in one page. */
   id: string;
+  /** One color for every dot, ignoring per-dot colors (templates, monochrome sources). */
+  uniform?: boolean;
 };
 
 /** SVG for a mark in its own `box` units: `defs` go in `<defs>`, `body` is drawn. */

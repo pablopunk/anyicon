@@ -47,6 +47,13 @@ mark is used automatically below `smallBelow` px (default 24).
 No outline around it, no fill between the dots. Scale the whole mark together; don't resize single dots to "fix" a
 silhouette — change the outline instead.
 
+### Color
+Dots can each have their own color: `paint_dots` colors a disc or ring (`ring`), a shape, a region or chosen
+indices, and `null` returns them to the mark color. Use color to separate parts of the mark (a teal center in a pink
+ring), not to draw detail the dots can't hold. Keep it to two or three colors, and check them at 32 px: neighbouring
+colors of similar brightness blur into one. Menu bar templates are always one color, so the shape must read without
+the colors.
+
 ## 7. Menu bar icons
 A menu bar icon is a **template** (black, takes the bar's foreground color) plus a **colored** variant (e.g. gold
 `#F5B400`). It must read on light and dark bars: always look at `preview` with `kinds: ["menubar"]` and check both.

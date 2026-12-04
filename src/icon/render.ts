@@ -134,7 +134,7 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
     const finish = options.color ? "flat" : (options.finish ?? icon.finish);
     const painted = styleOf(icon).renderMark(
       mark,
-      { color: options.color ?? icon.colors.mark, accent: icon.colors.accent, finish, id },
+      { color: options.color ?? icon.colors.mark, accent: icon.colors.accent, finish, id, uniform: options.color !== undefined },
       icon,
     );
     const scale = (100 * markScale) / mark.box;
@@ -150,6 +150,6 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
 /** The mark alone in its own box units, for source files: a single path when flat. */
 export function markSourceSvg(icon: Icon, variant: "full" | "small", color = "currentColor"): string {
   const mark = markFor(icon, undefined, variant);
-  const painted = styleOf(icon).renderMark(mark, { color, accent: icon.colors.accent, finish: "flat", id: "m" }, icon);
+  const painted = styleOf(icon).renderMark(mark, { color, accent: icon.colors.accent, finish: "flat", id: "m", uniform: true }, icon);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${mark.box} ${mark.box}">${painted.body}</svg>\n`;
 }

@@ -118,6 +118,25 @@ function markSummary(icon: Icon, which: Which): string {
   return lines.join("\n");
 }
 
+function dotColors(icon: Icon): string {
+  const counts = new Map<string, number>();
+  for (const dot of icon.dots) if (dot.color) counts.set(dot.color, (counts.get(dot.color) ?? 0) + 1);
+  if (counts.size === 0) return "dot colors: all dots take the mark color";
+  return `dot colors (full mark): ${[...counts].map(([color, n]) => `${n} ${color}`).join(", ")}; the other ${icon.dots.length - [...counts.values()].reduce((a, b) => a + b, 0)} take the mark color`;
+}
+
+/** New dots take the color of the nearest old dot within `reach` (refilling keeps a painted design). */
+function keepColors(dots: Mark["dots"], old: readonly Mark["dots"][number][], reach: number): Mark["dots"] {
+  if (!old.some((d) => d.color)) return dots;
+  return dots.map((dot) => {
+    let best: (typeof old)[number] | undefined;
+    for (const candidate of old)
+      if (!best || Math.hypot(candidate.x - dot.x, candidate.y - dot.y) < Math.hypot(best.x - dot.x, best.y - dot.y)) best = candidate;
+    const near = best && Math.hypot(best.x - dot.x, best.y - dot.y) <= reach;
+    return near && best!.color ? { ...dot, color: best!.color } : dot;
+  });
+}
+
 function iconReport(icon: Icon, withDots: boolean): string {
   const lines = [
     `"${icon.name}" style ${icon.style}, finish ${icon.finish}`,
@@ -125,6 +144,7 @@ function iconReport(icon: Icon, withDots: boolean): string {
     icon.small ? markSummary(icon, "small") + `\n(small mark used below ${icon.smallBelow} px)` : "small mark: none",
     `angles: ${icon.angles.join("°, ") || "none"}${icon.angles.length ? "°" : ""}`,
     `colors: mark ${icon.colors.mark}, accent ${icon.colors.accent}, menu bar ${icon.colors.menubar}`,
+    dotColors(icon),
     `tile: ${icon.tile.shape}, ${icon.tile.from} → ${icon.tile.to}, glow ${icon.tile.glow ?? "none"}, rim ${icon.tile.rim}, corner dots ${icon.tile.cornerDots}, mark scale ${icon.tile.scale}`,
   ];
   for (const shape of icon.shapes) {
@@ -138,7 +158,9 @@ function iconReport(icon: Icon, withDots: boolean): string {
       const mark = markOf(icon, which);
       lines.push(`${which} dots by row (index: x, r):`);
       for (const [y, indices] of rowsOfDots(mark))
-        lines.push(`  y ${y}: ${indices.map((i) => `#${i} ${round(mark.dots[i]!.x, 2)}/${round(mark.dots[i]!.r, 2)}`).join("  ")}`);
+        lines.push(
+          `  y ${y}: ${indices.map((i) => `#${i} ${round(mark.dots[i]!.x, 2)}/${round(mark.dots[i]!.r, 2)}${mark.dots[i]!.color ? ` ${mark.dots[i]!.color}` : ""}`).join("  ")}`,
+        );
     }
   }
   return lines.join("\n");
@@ -175,6 +197,7 @@ function rememberAngles(icon: Icon, corners: readonly Point[]): number[] {
 
 /** The shapes as the small mark sees them. */
 const smallShapes = (icon: Icon, box: number) => shapesForBox(icon.shapes, icon.box, box, icon.dot);
+const shapesOf = (icon: Icon, which: Which) => (which === "small" && icon.small ? smallShapes(icon, icon.small.box) : icon.shapes);
 
 // ---------------------------------------------------------------- tools
 
@@ -311,7 +334,7 @@ const fill = tool(
     const icon = await editIcon(api, context, (icon) => {
       const mark = markOf(icon, which);
       const shapes = which === "small" ? smallShapes(icon, mark.box) : icon.shapes;
-      return withMark(icon, which, { ...mark, dots: fillShapes(mark, shapes) });
+      return withMark(icon, which, { ...mark, dots: keepColors(fillShapes(mark, shapes), mark.dots, mark.grid.pitch) });
     });
     return done(icon, "Filled.", which);
   },
@@ -321,7 +344,7 @@ const addDots = tool(
   "add_dots",
   "Add dots by hand (they replace dots they land on). r defaults to half the mark's dot size; snap puts each on the nearest grid point. Prefer shapes and lines: hand-placed diagonals come out wobbly.",
   Type.Object({
-    dots: Type.Array(Type.Object({ x: Type.Number(), y: Type.Number(), r: Type.Optional(Type.Number()) }), { minItems: 1 }),
+    dots: Type.Array(Type.Object({ x: Type.Number(), y: Type.Number(), r: Type.Optional(Type.Number()), color: Type.Optional(Type.String()) }), { minItems: 1 }),
     snap: Type.Optional(Type.Boolean()),
     mark: WhichParam,
   }),
@@ -331,7 +354,8 @@ const addDots = tool(
       const mark = markOf(icon, which);
       const dots = args.dots.map((d) => {
         const at = args.snap ? snapToGrid(mark.grid, d) : { x: round(d.x), y: round(d.y) };
-        return { ...at, r: round(d.r ?? mark.dot / 2) };
+        if (d.color !== undefined && !isColor(d.color)) throw new Error(`${d.color} is not a #hex color.`);
+        return { ...at, r: round(d.r ?? mark.dot / 2), ...(d.color && { color: d.color }) };
       });
       return withMark(icon, which, { ...mark, dots: layDots(mark.dots, dots, mark.grid.pitch * 0.5) });
     });
@@ -346,14 +370,47 @@ const Selection = {
     Type.Object({ left: Type.Number(), top: Type.Number(), right: Type.Number(), bottom: Type.Number() }, { description: "Dots whose centers are inside." }),
   ),
   near: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), radius: Type.Number() })),
+  ring: Type.Optional(
+    Type.Object(
+      { x: Type.Number(), y: Type.Number(), from: Type.Number({ minimum: 0 }), to: Type.Number({ minimum: 0 }) },
+      { description: "Dots whose centers are between from and to away from (x, y): a disc when from is 0, else a ring." },
+    ),
+  ),
+  shape: Type.Optional(Type.String({ description: "Dots whose centers are inside this shape (its id)." })),
 };
 
-function selected(mark: Mark, args: { all?: boolean; indices?: number[]; rect?: { left: number; top: number; right: number; bottom: number }; near?: { x: number; y: number; radius: number } }): Set<number> {
+type Selecting = {
+  all?: boolean;
+  indices?: number[];
+  rect?: { left: number; top: number; right: number; bottom: number };
+  near?: { x: number; y: number; radius: number };
+  ring?: { x: number; y: number; from: number; to: number };
+  shape?: string;
+};
+
+/** Even-odd point-in-polygon. */
+function inside(corners: readonly Point[], { x, y }: Point): boolean {
+  let hit = false;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const a = corners[i]!, b = corners[j]!;
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
+
+function selected(mark: Mark, args: Selecting, shapes: readonly Shape[] = []): Set<number> {
   const picks = new Set<number>(args.all ? mark.dots.map((_, i) => i) : (args.indices ?? []));
+  const shape = args.shape === undefined ? undefined : shapes.find((s) => s.id === args.shape);
+  if (args.shape !== undefined && !shape) throw new Error(`No shape "${args.shape}".`);
   mark.dots.forEach((d, index) => {
-    const { rect, near } = args;
+    const { rect, near, ring } = args;
     if (rect && d.x >= rect.left && d.x <= rect.right && d.y >= rect.top && d.y <= rect.bottom) picks.add(index);
     if (near && Math.hypot(d.x - near.x, d.y - near.y) <= near.radius) picks.add(index);
+    if (ring) {
+      const distance = Math.hypot(d.x - ring.x, d.y - ring.y);
+      if (distance >= ring.from && distance <= ring.to) picks.add(index);
+    }
+    if (shape && inside(shape.corners, d)) picks.add(index);
   });
   for (const index of picks) if (index >= mark.dots.length) throw new Error(`No dot #${index}.`);
   return picks;
@@ -361,14 +418,14 @@ function selected(mark: Mark, args: { all?: boolean; indices?: number[]; rect?: 
 
 const removeDots = tool(
   "remove_dots",
-  "Remove dots: all of them, by index (from get_icon with dots: true), inside a rectangle, or near a point.",
+  "Remove dots: all of them, by index (from get_icon with dots: true), inside a rectangle, near a point, in a ring, or inside a shape.",
   Type.Object({ ...Selection, mark: WhichParam }),
   async (args, api, context) => {
     const which = args.mark ?? "full";
     let count = 0;
     const icon = await editIcon(api, context, (icon) => {
       const mark = markOf(icon, which);
-      const picks = selected(mark, args);
+      const picks = selected(mark, args, shapesOf(icon, which));
       count = picks.size;
       return withMark(icon, which, { ...mark, dots: mark.dots.filter((_, i) => !picks.has(i)) });
     });
@@ -393,17 +450,41 @@ const editDots = tool(
     let count = 0;
     const icon = await editIcon(api, context, (icon) => {
       const mark = markOf(icon, which);
-      const picks = selected(mark, args);
+      const picks = selected(mark, args, shapesOf(icon, which));
       count = picks.size;
       const dots = mark.dots.map((d, i) => {
         if (!picks.has(i)) return d;
         let at: Point = { x: d.x + (args.dx ?? 0), y: d.y + (args.dy ?? 0) };
         if (args.snap) at = snapToGrid(mark.grid, at);
-        return { x: round(at.x), y: round(at.y), r: round(args.r ?? d.r * (args.scale ?? 1)) };
+        return { ...d, x: round(at.x), y: round(at.y), r: round(args.r ?? d.r * (args.scale ?? 1)) };
       });
       return withMark(icon, which, { ...mark, dots });
     });
     return done(icon, `Edited ${count} dots.`, which);
+  },
+);
+
+const paintDots = tool(
+  "paint_dots",
+  "Give selected dots their own color, e.g. a teal center disc in a pink ring: select with ring (a disc when from is 0), shape, rect, near, indices or all. color null returns them to the mark color. The finish still applies to every color. Refilling or make_small keeps each dot's color from the nearest painted dot.",
+  Type.Object({ ...Selection, color: Type.Union([Type.String(), Type.Null()]), mark: WhichParam }),
+  async (args, api, context) => {
+    const which = args.mark ?? "full";
+    if (args.color !== null && !isColor(args.color)) throw new Error(`${args.color} is not a #hex color.`);
+    let count = 0;
+    const icon = await editIcon(api, context, (icon) => {
+      const mark = markOf(icon, which);
+      const picks = selected(mark, args, shapesOf(icon, which));
+      count = picks.size;
+      const dots = mark.dots.map((d, i) => {
+        if (!picks.has(i)) return d;
+        const { color: _, ...plain } = d;
+        return args.color === null ? plain : { ...plain, color: args.color };
+      });
+      return withMark(icon, which, { ...mark, dots });
+    });
+    if (count === 0) throw new Error("No dots matched the selection.");
+    return done(icon, `Painted ${count} dots ${args.color ?? "the mark color"}.\n${dotColors(icon)}`, which);
   },
 );
 
@@ -522,7 +603,9 @@ const makeSmall = tool(
       const pitch = args.pitch ?? icon.grid.pitch;
       const grid = gridForBox({ ...icon.grid, pitch, slant: round((icon.grid.slant * pitch) / icon.grid.pitch) }, icon.shapes, icon.box, box, icon.dot);
       const small = { box, grid, dot: args.dot ?? icon.dot, dots: [] as Mark["dots"] };
-      small.dots = fillShapes(small, smallShapes(icon, box));
+      const scale = icon.box / box;
+      const fromFull = icon.dots.map((d) => ({ ...d, x: box / 2 + (d.x - icon.box / 2) / scale, y: box / 2 + (d.y - icon.box / 2) / scale }));
+      small.dots = keepColors(fillShapes(small, smallShapes(icon, box)), fromFull, Infinity);
       return { ...icon, small, smallBelow: args.below ?? icon.smallBelow };
     });
     return args.remove ? text("Removed the small mark.") : done(icon, "Small mark built.", "small");
@@ -678,6 +761,8 @@ How to work:
 - Build marks from straight-edged outlines (set_shape) with measured edge angles, then let the fill place the dots. Hand edits come after.
 - After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.
 - Name the icon early (rename).
+- Colors: set_colors sets the mark color; paint_dots gives any set of dots its own color (a disc, a ring, a shape, a region). Multicolor marks are fine.
+- Before telling the user something can't be done, check your tools again. If it truly can't, do the closest thing and say what's missing.
 - Keep replies short: what you changed and what you saw. Don't dump coordinates unless asked.`;
 
 export const iconExtension = defineExtension({
@@ -697,6 +782,7 @@ export const iconExtension = defineExtension({
     addDots,
     removeDots,
     editDots,
+    paintDots,
     addLine,
     mirror,
     center,

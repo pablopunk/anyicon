@@ -1,7 +1,8 @@
 /** The icon document: one geometry that every preview and export is drawn from. Plain JSON, no classes. */
 
 export type Point = { x: number; y: number };
-export type Dot = { x: number; y: number; r: number };
+/** A dot. `color` overrides the mark color for this dot (#hex); without it the dot takes the mark color. */
+export type Dot = { x: number; y: number; r: number; color?: string };
 /** Rows are `pitch` apart starting at `y`; each row starts `slant` further right than the one above. */
 export type Grid = { pitch: number; slant: number; x: number; y: number };
 /** A straight-edged outline. `cut` shapes punch holes in the `add` shapes. */
