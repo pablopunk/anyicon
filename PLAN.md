@@ -24,6 +24,10 @@ every control through tools.
   sender's subscription. Library items carry an `owner`; the API and the live socket only serve the owner's.
   The settings dialog lists `models.getAvailable()` for that provider; the choice goes to
   `users/<account>/settings.json`.
+- **Analytics without a tracker.** Umami (self-hosted) gets page views through anyicon's own `/api/seen` and
+  actions from the server where they happen (`server/analytics.ts`), so ad blockers have nothing to block. Visitors
+  are Umami sessions by address and browser; signed-in ones carry the hashed account id, never an email. Off unless
+  `UMAMI_URL` and `UMAMI_WEBSITE_ID` are set.
 - **One geometry, every output.** The icon is a JSON document. A pure TypeScript module (`src/icon`) turns it
   into SVG; the server rasterizes that SVG with resvg. The browser preview, the model's previews and every
   exported file come from the same function, so nothing drifts. Vector first, raster from it.

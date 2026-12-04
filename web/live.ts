@@ -158,4 +158,15 @@ export async function api<T = unknown>(path: string, method = "GET", body?: unkn
   return value as T;
 }
 
+let referrer = document.referrer; // where the visitor came from: only on the first page view
+/**
+ * A page view, through anyicon's own API: the server passes it on to the analytics server, so there is no tracker for
+ * an ad blocker to block. Fire-and-forget.
+ */
+export function reportPage(url: string) {
+  const page = { url, referrer, title: document.title, screen: `${screen.width}x${screen.height}`, language: navigator.language };
+  referrer = "";
+  void fetch("/api/seen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(page), keepalive: true }).catch(() => undefined);
+}
+
 connect();

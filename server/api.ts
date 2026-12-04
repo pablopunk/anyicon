@@ -7,6 +7,7 @@ import type { Models } from "@earendil-works/pi-ai/models";
 import type { WatchHandle } from "@earendil-works/pi-durable";
 import type { WebSocket } from "ws";
 import type { Icon } from "../src/icon/model";
+import type { Analytics, Page } from "./analytics";
 import { exportZip } from "./export";
 import { type Agent, HttpError, type Icons } from "./icons";
 import { latestSol, THINKING } from "./model-choice";
@@ -19,6 +20,7 @@ type Deps = {
   /** A model everyone may use without signing in (the scripted dev model). */
   shared?: { provider: string; modelId: string };
   webRoot: string;
+  analytics?: Analytics;
 };
 
 async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -46,6 +48,7 @@ const TYPES: Record<string, string> = {
 
 export function createApi(deps: Deps) {
   const { icons, models, users, shared } = deps;
+  const analytics = deps.analytics;
 
   /** Whose icons these are: the signed-in account, or with the shared dev model, the browser. */
   const ownerOf = (user: User) => (user.account ? `account:${user.account.id}` : shared ? `session:${user.session}` : null);
@@ -80,20 +83,34 @@ export function createApi(deps: Deps) {
   }
 
   async function route(user: User, request: IncomingMessage, response: ServerResponse, path: string, method: string) {
+    const account = user.account?.id;
+    const track = (name: string, page: string, data?: Record<string, string | number | boolean>) => analytics?.event(request, name, { page, data, account });
+    if (path === "/api/seen" && method === "POST") {
+      analytics?.page(request, (await body(request)) as Page, account);
+      return send(response, 200, { ok: true });
+    }
     if (path === "/api/library" && method === "GET") return send(response, 200, await libraryWithIcons(user));
     if (path === "/api/icons" && method === "POST") {
       const { agent, owner } = await agentOf(user);
-      return send(response, 200, { id: await icons.create(agent, owner) });
+      const id = await icons.create(agent, owner);
+      track("icon created", "/");
+      return send(response, 200, { id });
     }
     if (path === "/api/settings" && method === "GET")
       return send(response, 200, { account: await users.status(user), model: await modelName(user), thinking: THINKING, shared: !!shared });
-    if (path === "/api/login" && method === "POST") return send(response, 200, { authUrl: await users.startLogin(user) });
+    if (path === "/api/login" && method === "POST") {
+      const authUrl = await users.startLogin(user);
+      track("sign-in started", "/");
+      return send(response, 200, { authUrl });
+    }
     if (path === "/api/login" && method === "PUT") {
       await users.finishLogin(user, String((await body(request)).url ?? ""));
+      analytics?.event(request, "signed in", { page: "/", account: (await users.identify(request)).account?.id });
       return send(response, 200, { ok: true });
     }
     if (path === "/api/login" && method === "DELETE") {
       await users.logout(user);
+      track("signed out", "/");
       return send(response, 200, { ok: true });
     }
     const match = /^\/api\/icons\/(\d+)(?:\/([a-z.]+))?$/.exec(path);
@@ -103,6 +120,7 @@ export function createApi(deps: Deps) {
     await assertOwns(user, id);
     if (action === undefined && method === "DELETE") {
       await icons.remove(id);
+      track("icon deleted", "/icon");
       return send(response, 200, { ok: true });
     }
     if (action === "icon" && method === "GET") return send(response, 200, await icons.icon(id));
@@ -111,19 +129,24 @@ export function createApi(deps: Deps) {
       const { text, requestId } = (await body(request)) as { text?: string; requestId?: string };
       if (!text?.trim()) throw new HttpError(400, "Empty message.");
       await icons.send((await agentOf(user)).agent, id, text, requestId ?? randomUUID());
+      track("message sent", "/icon", { chars: text.trim().length });
       return send(response, 200, { ok: true });
     }
     if (action === "stop" && method === "POST") {
       await icons.stop(id);
+      track("stopped", "/icon");
       return send(response, 200, { ok: true });
     }
     if (action === "fork" && method === "POST") {
       const { entryId } = (await body(request)) as { entryId?: number };
       const { agent, owner } = await agentOf(user);
-      return send(response, 200, { id: await icons.fork(agent, owner, id, entryId) });
+      const variant = await icons.fork(agent, owner, id, entryId);
+      track("variant created", "/icon", { from: entryId === undefined ? "latest" : "message" });
+      return send(response, 200, { id: variant });
     }
     if (action === "export.zip" && method === "GET") {
       const { name, zip } = exportZip(await icons.icon(id));
+      track("exported", "/icon");
       response.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${name}"` });
       return response.end(zip);
     }

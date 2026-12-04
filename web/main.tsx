@@ -6,7 +6,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Chat, Composer, STARTERS } from "./chat";
-import { api, type LiveState, openIcon, prefetch, useLive } from "./live";
+import { api, type LiveState, openIcon, prefetch, reportPage, useLive } from "./live";
 import { IconImage, Preview } from "./preview";
 import { Settings, useSettings } from "./settings";
 import "./style.css";
@@ -162,6 +162,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => openIcon(id), [id]);
+  useEffect(() => reportPage(id === null ? "/" : `/icon/${id}`), [id]);
   useEffect(() => {
     if (settings.loaded && !settings.ready) setShowSettings(true);
   }, [settings.loaded, settings.ready]);

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import { createAnalytics } from "./analytics";
 import { createApi } from "./api";
 import { BACKGROUND, createAppModels, FileCredentialStore, homeDir, openAnyiconHarness } from "./harness";
 import { installFaux } from "./faux";
@@ -24,12 +25,15 @@ const harness = await openAnyiconHarness({ home, models });
 const icons = createIcons(harness);
 await icons.ensureLibrary();
 
-const api = createApi({ icons, models, users, shared, webRoot: fileURLToPath(new URL("../dist", import.meta.url)) });
+const analytics = createAnalytics({ url: process.env.UMAMI_URL, website: process.env.UMAMI_WEBSITE_ID });
+const api = createApi({ icons, models, users, shared, analytics, webRoot: fileURLToPath(new URL("../dist", import.meta.url)) });
 const server = createServer((request, response) => void api.handle(request, response));
 const sockets = new WebSocketServer({ server, path: "/api/live" });
 sockets.on("connection", (socket, request) => void api.live(socket, request));
 
-server.listen(port, host, () => console.log(`anyicon on http://${host}:${port} (data in ${home})`));
+server.listen(port, host, () =>
+  console.log(`anyicon on http://${host}:${port} (data in ${home})${analytics.enabled ? `, analytics to ${process.env.UMAMI_URL}` : ""}`),
+);
 
 harness.closed.then((end) => {
   if (end.reason === "failed") {
