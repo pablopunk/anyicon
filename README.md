@@ -2,7 +2,7 @@
 
 # <img src="assets/icon.svg" width="20" height="20" alt=""> anyicon
 
-> [anyicon.notflix.us](https://anyicon.notflix.us)
+> [anyicon.notlify.app](https://anyicon.notlify.app)
 > 
 > Sign in with ChatGPT (only option for now)
 
