@@ -24,6 +24,8 @@ export type LibraryItem = {
   updatedAt: number;
   forkOf?: number;
   deletedAt?: number;
+  /** The account (or, with the shared dev model, the browser session) the icon belongs to. */
+  owner?: string;
 };
 
 /** The icon library: every conversation, newest first in the UI. */

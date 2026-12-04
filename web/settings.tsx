@@ -4,7 +4,7 @@ import { api } from "./live";
 type ModelRef = { provider: string; modelId: string };
 type SettingsValue = { model?: ModelRef; thinkingLevel?: string };
 type ModelOption = ModelRef & { name: string; images: boolean; reasoning: boolean };
-type Account = { signedIn: boolean; login: { authUrl: string; error?: string } | null };
+type Account = { signedIn: boolean; email: string | null; login: string | null };
 type SettingsData = { settings: SettingsValue; models: ModelOption[]; account: Account };
 
 export function useSettings() {
@@ -17,8 +17,8 @@ export function useSettings() {
 const key = (m: ModelRef) => `${m.provider}/${m.modelId}`;
 
 /** Sign in with ChatGPT. OpenAI sends the browser back to 127.0.0.1, which doesn't load here, so the person pastes that address. */
-function ChatGPT({ account, reload }: { account: Account; reload: () => Promise<void> }) {
-  const [authUrl, setAuthUrl] = useState(account.login?.authUrl ?? null);
+function ChatGPT({ account }: { account: Account }) {
+  const [authUrl, setAuthUrl] = useState(account.login);
   const [pasted, setPasted] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,17 +42,17 @@ function ChatGPT({ account, reload }: { account: Account; reload: () => Promise<
       setAuthUrl(null); // a failed paste ends that sign-in; the next one starts fresh
       setPasted("");
     }
-    await reload();
+    location.reload(); // the library is the account's now
   });
   const signOut = act(async () => {
     await api("/api/login", "DELETE");
-    await reload();
+    location.reload();
   });
 
   if (account.signedIn)
     return (
       <div className="account">
-        <span>Signed in with ChatGPT</span>
+        <span>Signed in as {account.email ?? "your ChatGPT account"}</span>
         <button type="button" className="btn ghost small" onClick={signOut} disabled={busy}>
           Sign out
         </button>
@@ -104,8 +104,8 @@ export function Settings({ settings, onClose }: { settings: ReturnType<typeof us
         </header>
         <fieldset>
           <legend>Account</legend>
-          <p className="muted">Your sign-in stays on this server and only this browser uses it.</p>
-          {data && <ChatGPT account={data.account} reload={settings.reload} />}
+          <p className="muted">Your ChatGPT account is your anyicon account: your icons and settings follow it to any browser.</p>
+          {data && <ChatGPT account={data.account} />}
         </fieldset>
         <label>
           Model

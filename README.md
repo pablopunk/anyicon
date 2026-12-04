@@ -19,8 +19,8 @@ Open the settings (⚙), sign in with ChatGPT and pick a model that reads images
 previews. OpenAI sends you back to `http://127.0.0.1:1455/…`, which won't load when anyicon runs on another machine:
 copy that address and paste it into the dialog. There are no API keys.
 
-Each browser is its own person: a cookie ties it to its sign-in and model choice, stored on the server. A message runs
-on the sender's subscription. The icon library itself is shared by everyone who opens the page.
+Your ChatGPT account is your anyicon account: sign in from any browser and you get the same icons and settings. Each
+message runs on its sender's subscription, and nobody sees anyone else's icons. Signing out only signs out that browser.
 
 - `pnpm dev`: server with reload plus Vite on http://localhost:5173.
 - `ANYICON_FAUX=1 pnpm start`: a scripted model that builds a dotted bolt with the real tools; no provider needed.

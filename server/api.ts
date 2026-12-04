@@ -46,8 +46,17 @@ const TYPES: Record<string, string> = {
 export function createApi(deps: Deps) {
   const { icons, models, users, shared } = deps;
 
-  async function libraryWithIcons() {
-    const items = (await icons.library()).filter((item) => item.deletedAt === undefined);
+  /** Whose icons these are: the signed-in account, or with the shared dev model, the browser. */
+  const ownerOf = (user: User) => (user.account ? `account:${user.account.id}` : shared ? `session:${user.session}` : null);
+  const visible = (user: User, item: { owner?: string }) => item.owner === undefined || item.owner === ownerOf(user);
+
+  async function assertOwns(user: User, id: number) {
+    const item = (await icons.library()).find((entry) => entry.id === id && entry.deletedAt === undefined);
+    if (!item || !visible(user, item)) throw new HttpError(404, "No such icon.");
+  }
+
+  async function libraryWithIcons(user: User) {
+    const items = (await icons.library()).filter((item) => item.deletedAt === undefined && visible(user, item));
     const withIcons = await Promise.all(
       items.map(async (item) => ({ ...item, icon: await icons.icon(item.id).catch(() => null) })),
     );
@@ -56,7 +65,7 @@ export function createApi(deps: Deps) {
 
   async function modelList(user: User) {
     const available = [
-      ...(await models.getAvailable(user.provider)),
+      ...(user.account ? await models.getAvailable(user.account.provider) : []),
       ...(shared ? await models.getAvailable(shared.provider) : []),
     ];
     return available.map((m) => ({
@@ -68,18 +77,25 @@ export function createApi(deps: Deps) {
     }));
   }
 
-  async function agentOf(user: User): Promise<Agent> {
-    const { model = shared, thinkingLevel } = await user.settings.read();
-    if (!model) throw new HttpError(409, "Sign in with ChatGPT and choose a model in settings first.");
-    if (model.provider !== shared?.provider && model.provider !== user.provider) throw new HttpError(409, "Choose a model in settings.");
-    return { model, ...(thinkingLevel && { thinkingLevel }) };
+  const settingsOf = async (user: User) => (user.account ? await user.account.settings.read() : {});
+  const mine = (user: User, provider: string) => provider === shared?.provider || provider === user.account?.provider;
+
+  async function agentOf(user: User): Promise<{ agent: Agent; owner: string }> {
+    const owner = ownerOf(user);
+    const { model = shared, thinkingLevel } = await settingsOf(user);
+    if (!owner || !model) throw new HttpError(409, "Sign in with ChatGPT and choose a model in settings first.");
+    if (!mine(user, model.provider)) throw new HttpError(409, "Choose a model in settings.");
+    return { agent: { model, ...(thinkingLevel && { thinkingLevel }) }, owner };
   }
 
   async function route(user: User, request: IncomingMessage, response: ServerResponse, path: string, method: string) {
-    if (path === "/api/library" && method === "GET") return send(response, 200, await libraryWithIcons());
-    if (path === "/api/icons" && method === "POST") return send(response, 200, { id: await icons.create(await agentOf(user)) });
+    if (path === "/api/library" && method === "GET") return send(response, 200, await libraryWithIcons(user));
+    if (path === "/api/icons" && method === "POST") {
+      const { agent, owner } = await agentOf(user);
+      return send(response, 200, { id: await icons.create(agent, owner) });
+    }
     if (path === "/api/settings" && method === "GET") {
-      const settings = await user.settings.read();
+      const settings = await settingsOf(user);
       return send(response, 200, {
         settings: { ...settings, model: settings.model ?? shared },
         models: await modelList(user),
@@ -88,9 +104,9 @@ export function createApi(deps: Deps) {
     }
     if (path === "/api/settings" && method === "PUT") {
       const next = (await body(request)) as Settings;
-      if (next.model && next.model.provider !== user.provider && next.model.provider !== shared?.provider)
-        throw new HttpError(400, "That model isn't yours to use.");
-      await user.settings.write({ ...(await user.settings.read()), ...next });
+      if (!user.account) throw new HttpError(409, "Sign in first.");
+      if (next.model && !mine(user, next.model.provider)) throw new HttpError(400, "That model isn't yours to use.");
+      await user.account.settings.write({ ...(await user.account.settings.read()), ...next });
       return send(response, 200, { ok: true });
     }
     if (path === "/api/login" && method === "POST") return send(response, 200, { authUrl: await users.startLogin(user) });
@@ -106,6 +122,7 @@ export function createApi(deps: Deps) {
     if (!match) throw new HttpError(404, "Not found.");
     const id = Number(match[1]);
     const action = match[2];
+    await assertOwns(user, id);
     if (action === undefined && method === "DELETE") {
       await icons.remove(id);
       return send(response, 200, { ok: true });
@@ -114,7 +131,7 @@ export function createApi(deps: Deps) {
     if (action === "messages" && method === "POST") {
       const { text, requestId } = (await body(request)) as { text?: string; requestId?: string };
       if (!text?.trim()) throw new HttpError(400, "Empty message.");
-      await icons.send(await agentOf(user), id, text, requestId ?? randomUUID());
+      await icons.send((await agentOf(user)).agent, id, text, requestId ?? randomUUID());
       return send(response, 200, { ok: true });
     }
     if (action === "stop" && method === "POST") {
@@ -123,7 +140,8 @@ export function createApi(deps: Deps) {
     }
     if (action === "fork" && method === "POST") {
       const { entryId } = (await body(request)) as { entryId?: number };
-      return send(response, 200, { id: await icons.fork(await agentOf(user), id, entryId) });
+      const { agent, owner } = await agentOf(user);
+      return send(response, 200, { id: await icons.fork(agent, owner, id, entryId) });
     }
     if (action === "export.zip" && method === "GET") {
       const { name, zip } = exportZip(await icons.icon(id));
@@ -150,7 +168,7 @@ export function createApi(deps: Deps) {
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const url = new URL(request.url ?? "/", "http://localhost");
     try {
-      const user = users.identify(request, response);
+      const user = await users.identify(request, response);
       if (url.pathname.startsWith("/api/")) await route(user, request, response, url.pathname, request.method ?? "GET");
       else await serveStatic(response, url.pathname);
     } catch (error) {
@@ -161,7 +179,9 @@ export function createApi(deps: Deps) {
   }
 
   /** One socket per browser tab: the library always, plus the open icon's conversation view and icon document. */
-  async function live(socket: WebSocket) {
+  async function live(socket: WebSocket, request: IncomingMessage) {
+    const user = await users.identify(request).catch(() => null);
+    if (!user) return socket.close(4401, "Reload the page.");
     const out = (message: unknown) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
     };
@@ -174,8 +194,8 @@ export function createApi(deps: Deps) {
     };
 
     const library = await icons.watchLibrary();
-    out({ type: "library", items: await libraryWithIcons() });
-    library?.start(async () => out({ type: "library", items: await libraryWithIcons() }));
+    out({ type: "library", items: await libraryWithIcons(user) });
+    library?.start(async () => out({ type: "library", items: await libraryWithIcons(user) }));
 
     socket.on("message", async (raw) => {
       try {
@@ -184,6 +204,7 @@ export function createApi(deps: Deps) {
         await stopAll();
         if (message.type !== "open" || message.id === undefined) return;
         const id = message.id;
+        await assertOwns(user, id);
         const view = await icons.watchConversation(id);
         const icon = await icons.watchIcon(id);
         if (mine !== generation) {

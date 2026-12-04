@@ -18,7 +18,7 @@ export function homeDir(): string {
   return process.env.ANYICON_HOME ?? join(homedir(), ".anyicon");
 }
 
-async function readJson<T>(path: string, fallback: T): Promise<T> {
+export async function readJson<T>(path: string, fallback: T): Promise<T> {
   try {
     return JSON.parse(await readFile(path, "utf8")) as T;
   } catch {
@@ -26,7 +26,7 @@ async function readJson<T>(path: string, fallback: T): Promise<T> {
   }
 }
 
-async function writeJsonAtomic(path: string, value: unknown, mode = 0o644): Promise<void> {
+export async function writeJsonAtomic(path: string, value: unknown, mode = 0o644): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temp = `${path}.${process.pid}.tmp`;
   await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, { mode });

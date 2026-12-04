@@ -17,8 +17,8 @@ const credentials = new FileCredentialStore(join(home, "credentials.json"));
 const models = createAppModels(credentials);
 exportTarget.dir = join(home, "exports");
 const shared = process.env.ANYICON_FAUX ? installFaux(models) : undefined;
-const users = createUsers(home, models);
-await users.restore(await credentials.list());
+const users = createUsers(home, models, credentials);
+await users.restore();
 
 const harness = await openAnyiconHarness({ home, models });
 const icons = createIcons(harness);
@@ -27,7 +27,7 @@ await icons.ensureLibrary();
 const api = createApi({ icons, models, users, shared, webRoot: fileURLToPath(new URL("../dist", import.meta.url)) });
 const server = createServer((request, response) => void api.handle(request, response));
 const sockets = new WebSocketServer({ server, path: "/api/live" });
-sockets.on("connection", (socket) => void api.live(socket));
+sockets.on("connection", (socket, request) => void api.live(socket, request));
 
 server.listen(port, host, () => console.log(`anyicon on http://${host}:${port} (data in ${home})`));
 

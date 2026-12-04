@@ -59,7 +59,7 @@ describe("the agent builds an icon with its tools", () => {
         return fauxAssistantMessage(fauxText("A dotted bolt."));
       },
     ]);
-    const id = await icons.create(agent);
+    const id = await icons.create(agent, "account:test");
     await icons.send(agent, id, "make a dotted lightning bolt", "r1");
     const conversation = (await harness.conversation(id as ConversationId, BACKGROUND))!;
     await conversation.waitForIdle(BACKGROUND);
@@ -78,13 +78,13 @@ describe("the agent builds an icon with its tools", () => {
     expect(library?.items.find((item) => item.id === id)?.title).toBe("Bolt");
 
     // A variant forked from the newest entry starts with the same icon and continues on its own.
-    const variant = await icons.fork(agent, id);
+    const variant = await icons.fork(agent, "account:test", id);
     expect((await icons.icon(variant)).dots).toHaveLength(39);
     expect((await icons.icon(variant)).name).toBe("Bolt variant");
 
     // A variant forked from the first message starts with the icon as it was then: empty.
     const first = (await conversation.entries({ order: "ascending" }, 50, undefined, BACKGROUND)).items.find((e) => e.kind === "pi.user")!;
-    const early = await icons.fork(agent, id, Number(first.id));
+    const early = await icons.fork(agent, "account:test", id, Number(first.id));
     expect((await harness.snapshot(IconDoc, early as ConversationId, BACKGROUND))?.icon.dots).toHaveLength(0);
   });
 });

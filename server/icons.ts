@@ -29,7 +29,7 @@ export function createIcons(harness: Harness) {
   return {
     library,
 
-    async create(agent: Agent): Promise<number> {
+    async create(agent: Agent, owner: string): Promise<number> {
       const created = await harness.createConversation(
         {
           ownership: { kind: "ownerless" },
@@ -38,7 +38,7 @@ export function createIcons(harness: Harness) {
             const doc = await tx.doc(IconDoc, id);
             doc.icon = blankIcon();
             const now = Date.now();
-            (await tx.doc(LibraryDoc)).items.push({ id: Number(id), title: doc.icon.name, createdAt: now, updatedAt: now });
+            (await tx.doc(LibraryDoc)).items.push({ id: Number(id), title: doc.icon.name, createdAt: now, updatedAt: now, owner });
           },
         },
         BACKGROUND,
@@ -47,7 +47,7 @@ export function createIcons(harness: Harness) {
     },
 
     /** A variant: a fork at `entryId` (default: the newest entry), starting with the icon as it was there. */
-    async fork(agent: Agent, id: number, entryId?: number): Promise<number> {
+    async fork(agent: Agent, owner: string, id: number, entryId?: number): Promise<number> {
       const parent = await conversation(id);
       const at =
         entryId ?? (await parent.entries({ order: "descending" }, 1, undefined, BACKGROUND)).items[0]?.id ?? undefined;
@@ -57,7 +57,7 @@ export function createIcons(harness: Harness) {
         doc.icon.name = `${doc.icon.name.replace(/ variant( \d+)?$/, "")} variant`;
         doc.past = [];
         const now = Date.now();
-        (await tx.doc(LibraryDoc)).items.push({ id: Number(forkId), title: doc.icon.name, createdAt: now, updatedAt: now, forkOf: id });
+        (await tx.doc(LibraryDoc)).items.push({ id: Number(forkId), title: doc.icon.name, createdAt: now, updatedAt: now, forkOf: id, owner });
       };
       const options = { ownership: { kind: "ownerless" as const }, init };
       const created =
