@@ -1,4 +1,4 @@
-import { CopyPlusIcon, PlusIcon, SettingsIcon, Trash2Icon } from "lucide-react";
+import { CopyPlusIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { hasMark } from "../src/icon/model";
+import { boltSample } from "../src/icon/samples";
 import { STYLES } from "../src/icon/styles/index";
 import { Chat, Composer, STARTERS } from "./chat";
 import { api, type LiveState, openIcon, prefetch, reportPage, useLive } from "./live";
@@ -141,7 +142,7 @@ function usePickedStyle(): [string, (style: string) => void] {
   return [style, pick];
 }
 
-/** Let the AI choose, or one of the styles. */
+/** Let the AI choose, or one of the styles, each shown by the same bolt drawn in it. */
 function StylePicker({ style, onPick }: { style: string; onPick: (style: string) => void }) {
   const options = [{ id: "", name: "Let AI choose", summary: "The AI picks the style that fits what you describe." }, ...Object.values(STYLES)];
   return (
@@ -155,12 +156,18 @@ function StylePicker({ style, onPick }: { style: string; onPick: (style: string)
                 type="button"
                 role="radio"
                 aria-checked={active}
+                aria-label={option.name}
                 onClick={() => onPick(option.id)}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs transition-colors",
+                  "flex items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1.5 text-xs transition-colors",
                   active ? "border-ring/60 bg-primary/15 text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
                 )}
               >
+                {option.id ? (
+                  <IconImage icon={boltSample(option.id)} size={20} markScale={0.8} className="shrink-0" />
+                ) : (
+                  <SparklesIcon className="size-5 shrink-0 p-0.5 text-primary" aria-hidden />
+                )}
                 {option.name}
               </button>
             </TooltipTrigger>
