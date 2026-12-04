@@ -194,7 +194,12 @@ function tool<S extends TSchema>(
 
 function rememberAngles(icon: Icon, corners: readonly Point[]): number[] {
   const known = [...icon.angles];
-  for (const angle of edgeAngles(corners)) {
+  // Only edges long enough to be designed: a curve's short edges would flood the list.
+  const long = edgeAngles(corners).filter((_, i) => {
+    const a = corners[i]!, b = corners[(i + 1) % corners.length]!;
+    return Math.hypot(b.x - a.x, b.y - a.y) >= 1.5;
+  });
+  for (const angle of long) {
     if ([0, 90].some((a) => angleGap(a, angle) < 0.3)) continue;
     if (!known.some((a) => angleGap(a, angle) < 0.3)) known.push(angle);
   }
@@ -268,13 +273,14 @@ const StepSchema = Type.Union([
   Type.Object({ angle: Type.Number(), toX: Type.Number() }),
   Type.Object({ angle: Type.Number(), toY: Type.Number() }),
   Type.Object({ angle: Type.Number(), meetAngle: Type.Number(), through: Type.Optional(P) }),
+  Type.Object({ curve: P, to: P }),
 ]);
 
 const setShape = tool(
   "set_shape",
   [
     "Add or replace a straight-edged outline (by id) and, by default, refill all shapes with dots row by row from edge to edge.",
-    "Give exactly one of: corners (absolute points); start + steps (each step an absolute {x,y}, or an edge at an angle: {angle,length}, {angle,toX}, {angle,toY}, or {angle,meetAngle,through?} which runs until it meets the line through `through` (default: the start) at meetAngle — use it to derive a corner from two known edge angles); ellipse {cx,cy,rx,ry}; polygon {cx,cy,radius,sides,rotation}.",
+    "Give exactly one of: corners (absolute points); start + steps (each step an absolute {x,y}, or an edge at an angle: {angle,length}, {angle,toX}, {angle,toY}, or {angle,meetAngle,through?} which runs until it meets the line through `through` (default: the start) at meetAngle — use it to derive a corner from two known edge angles; or a curve {curve:{x,y}, to:{x,y}} that bends toward the curve point on its way to `to`); ellipse {cx,cy,rx,ry}; polygon {cx,cy,radius,sides,rotation}.",
     "Angles are degrees: 0 points right, 90 up, 180 left, 270 down (y grows downward). op 'cut' punches a hole. Coordinates are mark units in the full mark's box.",
   ].join(" "),
   Type.Object({

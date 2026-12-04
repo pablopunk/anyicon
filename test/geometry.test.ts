@@ -85,3 +85,15 @@ describe("render", () => {
     expect(iconSvg(icon, { shape: "none", color: "#000" })).toContain('fill="#000"');
   });
 });
+
+describe("curves in outlines", () => {
+  it("bend toward the curve point and end where they were asked to", () => {
+    const corners = outlineFromSteps({ x: 0, y: 10 }, [{ curve: { x: 5, y: 0 }, to: { x: 10, y: 10 } }]);
+    expect(corners[0]).toEqual({ x: 0, y: 10 });
+    expect(corners.at(-1)).toEqual({ x: 10, y: 10 });
+    expect(corners.length).toBeGreaterThan(10);
+    // The middle of a quadratic curve is halfway to its control point: y = 5.
+    const top = Math.min(...corners.map((c) => c.y));
+    expect(top).toBeCloseTo(5, 0);
+  });
+});

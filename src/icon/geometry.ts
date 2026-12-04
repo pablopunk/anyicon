@@ -37,7 +37,12 @@ export type Step =
   | { angle: number; toX: number }
   | { angle: number; toY: number }
   /** Run along `angle` until meeting the line through `through` (or the first corner) at `meetAngle`. */
-  | { angle: number; meetAngle: number; through?: Point };
+  | { angle: number; meetAngle: number; through?: Point }
+  /** A curve to `to`, bending toward `curve` (a quadratic Bézier control point), drawn as short edges. */
+  | { curve: Point; to: Point };
+
+/** Short edges per curve: smooth at 1024 px, few enough for the fill and the lighting to stay fast. */
+const CURVE_SEGMENTS = 14;
 
 function meet(from: Point, angle: number, through: Point, meetAngle: number): Point {
   const way = direction(angle);
@@ -54,7 +59,14 @@ export function outlineFromSteps(start: Point, steps: readonly Step[]): Point[] 
   for (const step of steps) {
     const from = corners[corners.length - 1] as Point;
     let next: Point;
-    if ("x" in step && "y" in step) next = { x: step.x, y: step.y };
+    if ("curve" in step) {
+      for (let index = 1; index < CURVE_SEGMENTS; index++) {
+        const t = index / CURVE_SEGMENTS;
+        const [a, b, c] = [(1 - t) ** 2, 2 * (1 - t) * t, t ** 2];
+        corners.push({ x: a * from.x + b * step.curve.x + c * step.to.x, y: a * from.y + b * step.curve.y + c * step.to.y });
+      }
+      next = step.to;
+    } else if ("x" in step && "y" in step) next = { x: step.x, y: step.y };
     else if ("length" in step) {
       const way = direction(step.angle);
       next = { x: from.x + way.x * step.length, y: from.y + way.y * step.length };

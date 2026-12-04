@@ -32,6 +32,11 @@ The outline you give is the **core**: the drawn mark grows by `radius + rim` on 
 the core that much inside where you want the outer edge, about 1.2 units on a 32 box with the defaults. Sharp tips
 get rounded and come out shorter; extend them a little.
 
+Emblems can curve: a step `{curve: {x, y}, to: {x, y}}` bends toward the curve point on its way to `to`. Use curves
+for what is round in the real thing (a rocket's nose, swept fins, a flame, a leaf, a drop) and keep straight edges
+where the object is straight; a mark of only curves goes soft and loses its stance. Curves suit both emblem styles; the
+dots style can take them too, but its rows read best along straight edges.
+
 ## 2. Proportions that work (32-unit box)
 - `radius` 0.4–0.6: soft corners that still read as straight-edged. Above 1 the mark turns blobby.
 - `rim` 0.6–0.9: about 1/40 of the mark's height. Thicker reads as a cartoon outline.
