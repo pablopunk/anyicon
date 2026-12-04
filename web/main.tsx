@@ -194,7 +194,9 @@ function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text:
           <div className="space-y-2">
             <h1 className="font-semibold text-4xl tracking-tight">Design an icon by describing it.</h1>
             <p className="text-balance text-muted-foreground">
-              The AI places every dot, looks at the result, and refines it. Export for every platform when it's right.
+              The AI will shape it using SVGs, not image generation.
+              <br />
+              Export for every platform.
             </p>
           </div>
         </div>
