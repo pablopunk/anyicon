@@ -1,16 +1,24 @@
+import { DownloadIcon } from "lucide-react";
 import { memo, useMemo } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { Icon } from "../src/icon/model";
 import { iconSvg, type RenderOptions } from "../src/icon/render";
 
 /** The shared renderer, inline: the same SVG the exports are rasterized from. */
-export const IconImage = memo(function IconImage({ icon, size, ...options }: { icon: Icon; size: number } & RenderOptions) {
+export const IconImage = memo(function IconImage({ icon, size, className, ...options }: { icon: Icon; size: number; className?: string } & RenderOptions) {
   const svg = useMemo(() => iconSvg(icon, { ...options, size }), [icon, size, options.shape, options.color, options.markScale, options.variant]);
-  return <span className="icon-image" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <span className={cn("icon-image", className)} style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: svg }} />;
 });
 
 function MenuBar({ icon, tone }: { icon: Icon; tone: "light" | "dark" }) {
   return (
-    <div className={`bar ${tone}`}>
+    <div
+      className={cn(
+        "flex h-7 items-center justify-end gap-3 rounded-lg px-3 font-medium text-xs tabular-nums",
+        tone === "light" ? "bg-white/80 text-black ring-1 ring-black/5" : "bg-black/70 text-white ring-1 ring-white/10",
+      )}
+    >
       <IconImage icon={icon} size={16} shape="none" color={tone === "light" ? "#000000" : "#ffffff"} />
       <IconImage icon={icon} size={16} shape="none" color={icon.colors.menubar} />
       <span>9:41</span>
@@ -18,41 +26,71 @@ function MenuBar({ icon, tone }: { icon: Icon; tone: "light" | "dark" }) {
   );
 }
 
-export function Preview({ icon, id }: { icon: Icon | null; id: number }) {
+const Caption = ({ children }: { children: string }) => <span className="text-[0.6875rem] text-muted-foreground uppercase tracking-wider">{children}</span>;
+
+export function Preview({ icon, id, title, busy }: { icon: Icon | null; id: number; title: string; busy: boolean }) {
   const empty = !icon || icon.dots.length === 0;
+  // A new key per change replays the reveal, so every edit lands visibly.
+  const version = useMemo(() => (icon ? JSON.stringify(icon).length + icon.dots.length * 7919 : 0), [icon]);
   return (
-    <aside className="pane preview" aria-label="Preview">
-      <header className="pane-header">
-        <h2>Preview</h2>
-        <a className={`btn primary${empty ? " disabled" : ""}`} href={empty ? undefined : `/api/icons/${id}/export.zip`} download>
-          Export
-        </a>
+    <section aria-label="Preview" className="stage-surface relative flex min-w-0 flex-1 flex-col overflow-hidden">
+      <header className="flex items-center justify-between gap-3 px-6 pt-5">
+        <div className="min-w-0">
+          <Caption>Preview</Caption>
+          <h2 className="truncate font-medium text-sm">{title}</h2>
+        </div>
+        <Button asChild={!empty} disabled={empty} size="sm" className="rounded-full px-4 shadow-[0_8px_24px_-8px_var(--glow)]">
+          {empty ? (
+            <span>
+              <DownloadIcon /> Export
+            </span>
+          ) : (
+            <a href={`/api/icons/${id}/export.zip`} download>
+              <DownloadIcon /> Export
+            </a>
+          )}
+        </Button>
       </header>
-      <div className="pane-body">
-        <div className="stage">{empty ? <p className="muted">The icon appears here.</p> : <IconImage icon={icon} size={200} />}</div>
-        {!empty && (
-          <>
-            <section>
-              <h3>App icon</h3>
-              <div className="sizes">
-                {[64, 32, 16].map((size) => (
-                  <figure key={size}>
-                    <IconImage icon={icon} size={size} />
-                    <figcaption>{size}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </section>
-            <section>
-              <h3>Menu bar</h3>
-              <div className="bars">
-                <MenuBar icon={icon} tone="light" />
-                <MenuBar icon={icon} tone="dark" />
-              </div>
-            </section>
-          </>
+
+      <div className="flex min-h-0 flex-1 items-center justify-center p-8">
+        {empty ? (
+          <div className="flex flex-col items-center gap-4 text-center">
+            <div className={cn("grid size-40 grid-cols-6 place-items-center gap-0 rounded-[2.4rem] border border-dashed bg-card/40 p-6", busy && "animate-pulse")}>
+              {Array.from({ length: 36 }, (_, i) => (
+                <span key={i} className="size-2 rounded-full bg-muted-foreground/20" />
+              ))}
+            </div>
+            <p className="text-muted-foreground text-sm">{busy ? "Placing the first dots…" : "Your icon appears here."}</p>
+          </div>
+        ) : (
+          <div key={version} className="animate-reveal drop-shadow-[0_30px_50px_var(--glow)]">
+            <IconImage icon={icon} size={256} />
+          </div>
         )}
       </div>
-    </aside>
+
+      {!empty && (
+        <footer className="mx-auto mb-6 flex w-fit max-w-[calc(100%-3rem)] flex-wrap items-end justify-center gap-x-10 gap-y-4 rounded-2xl border bg-card/70 px-6 py-4 backdrop-blur-xl">
+          <div className="flex flex-col gap-2">
+            <Caption>App icon</Caption>
+            <div className="flex items-end gap-4">
+              {[64, 32, 16].map((size) => (
+                <figure key={size} className="flex flex-col items-center gap-1.5">
+                  <IconImage icon={icon} size={size} />
+                  <figcaption className="font-mono text-[0.625rem] text-muted-foreground">{size}</figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Caption>Menu bar</Caption>
+            <div className="flex flex-col gap-1.5">
+              <MenuBar icon={icon} tone="light" />
+              <MenuBar icon={icon} tone="dark" />
+            </div>
+          </div>
+        </footer>
+      )}
+    </section>
   );
 }

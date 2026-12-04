@@ -1,5 +1,21 @@
 import type { EntryRecord } from "@earendil-works/pi-durable";
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { ArrowUpIcon, ChevronRightIcon, GitBranchIcon, SparklesIcon, SquareIcon, TriangleAlertIcon } from "lucide-react";
+import { type FormEvent, type KeyboardEvent, useEffect, useState } from "react";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Kbd } from "@/components/ui/kbd";
+import { Message, MessageContent } from "@/components/ui/message";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@/components/ui/message-scroller";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { api, type LiveState } from "./live";
 import { Markdown } from "./markdown";
 
@@ -32,22 +48,81 @@ const TOOL_LABELS: Record<string, string> = {
   read_skill: "Read a skill",
 };
 
+export const STARTERS = [
+  "A dotted lightning bolt, warm amber on espresso",
+  "A neon disco ball, every dot a different color",
+  "A calm leaf for a notes app, sage on cream",
+];
+
 const partsOf = (message: Message | undefined): Part[] =>
   !message ? [] : typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
 
-function ToolChip({ part }: { part: Part }) {
+const label = (name = "") => TOOL_LABELS[name] ?? name;
+function detailOf(part: Part): string {
   const args = part.arguments ?? {};
-  const detail =
-    part.name === "rename" || part.name === "paint_dots" ? String(args.name ?? args.color ?? "") : part.name === "read_skill" ? String(args.name ?? "") : part.name === "set_finish" ? String(args.finish ?? "") : "";
+  if (part.name === "rename") return String(args.name ?? "");
+  if (part.name === "paint_dots") return String(args.color ?? "none");
+  if (part.name === "read_skill") return String(args.name ?? "");
+  if (part.name === "set_finish") return String(args.finish ?? "");
+  return "";
+}
+const isColor = (text: string) => /^#[0-9a-f]{3,8}$/i.test(text);
+
+/** One step of the agent's work: a label and, for some tools, the value it chose. */
+function Step({ part }: { part: Part }) {
+  const detail = detailOf(part);
   return (
-    <span className="chip" title={JSON.stringify(args, null, 1)}>
-      {TOOL_LABELS[part.name ?? ""] ?? part.name}
-      {detail && <em> {detail}</em>}
-    </span>
+    <li className="flex items-center gap-2" title={JSON.stringify(part.arguments ?? {}, null, 1)}>
+      <span className="size-1 rounded-full bg-muted-foreground/50" />
+      <span>{label(part.name)}</span>
+      {detail && (
+        <span className="flex items-center gap-1 font-mono text-[0.75rem] text-muted-foreground">
+          {isColor(detail) && <span className="size-2.5 rounded-full ring-1 ring-foreground/10" style={{ background: detail }} />}
+          {detail}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** A run of tool calls, folded into one line the way an agent's trace reads: what it did, open for the steps. */
+function Trace({ parts, active = false }: { parts: Part[]; active?: boolean }) {
+  const names = [...new Set(parts.map((p) => label(p.name)))];
+  return (
+    <Collapsible className="group/trace">
+      <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-lg py-1 text-left text-muted-foreground text-xs transition-colors hover:text-foreground">
+        <SparklesIcon className={cn("size-3.5 shrink-0 text-primary", active && "animate-pulse")} />
+        <span className="min-w-0 truncate">
+          <span className="font-medium text-foreground/80">
+            {parts.length} {parts.length === 1 ? "step" : "steps"}
+          </span>
+          <span className="mx-1.5 opacity-50">·</span>
+          {names.join(", ")}
+        </span>
+        <ChevronRightIcon className="ml-auto size-3.5 shrink-0 transition-transform group-data-[state=open]/trace:rotate-90" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+        <ul className="mt-1 ml-1.5 space-y-1 border-l pl-4 text-muted-foreground text-xs">
+          {parts.map((p, i) => (
+            <Step key={i} part={p} />
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-destructive text-sm">
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0 wrap-break-word">{children}</div>
+    </div>
   );
 }
 
 const failed = (message: Message | undefined) => message?.stopReason === "error" && !!message.errorMessage;
+const toolCalls = (entry: EntryRecord) => partsOf(entry.model?.[0] as Message).filter((p) => p.type === "toolCall");
 const toolsOnly = (entry: EntryRecord) =>
   entry.kind === "pi.assistant" &&
   !failed(entry.model?.[0] as Message) &&
@@ -55,7 +130,7 @@ const toolsOnly = (entry: EntryRecord) =>
 const silent = (entry: EntryRecord) =>
   entry.kind === "pi.tool-result" && !(entry.model?.[0] as Message | undefined)?.isError && !partsOf(entry.model?.[0] as Message).some((p) => p.type === "image");
 
-/** Runs of tool calls (and their quiet results) collapse into one line of chips. */
+/** Runs of tool calls (and their quiet results) collapse into one trace. */
 function groups(entries: readonly EntryRecord[]): (EntryRecord | EntryRecord[])[] {
   const out: (EntryRecord | EntryRecord[])[] = [];
   for (const entry of entries) {
@@ -79,49 +154,61 @@ function readableError(text: string): string {
   }
 }
 
+function UserMessage({ text, pending = false }: { text: string; pending?: boolean }) {
+  return (
+    <Message align="end">
+      <MessageContent>
+        <Bubble variant="tinted" align="end" className={cn(pending && "opacity-60")}>
+          <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 text-[0.9375rem] whitespace-pre-wrap">{text}</BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
+}
+
 function Entry({ entry, onBranch, last }: { entry: EntryRecord; onBranch: (entryId: number) => void; last: boolean }) {
   const message = entry.model?.[0] as Message | undefined;
-  if (entry.kind === "pi.user") {
-    const text = partsOf(message).map((p) => p.text ?? "").join("\n");
-    return <div className="msg user">{text}</div>;
-  }
+  if (entry.kind === "pi.user") return <UserMessage text={partsOf(message).map((p) => p.text ?? "").join("\n")} />;
   if (entry.kind === "pi.assistant") {
     const parts = partsOf(message);
     const text = parts.filter((p) => p.type === "text").map((p) => p.text).join("\n").trim();
     const tools = parts.filter((p) => p.type === "toolCall");
     return (
-      <>
-        {tools.length > 0 && (
-          <div className="tools">
-            {tools.map((p, i) => (
-              <ToolChip key={i} part={p} />
-            ))}
-          </div>
-        )}
-        {text && (
-          <div className="msg assistant">
-            <Markdown text={text} />
-            {!last && (
-              <button type="button" className="btn ghost small branch" onClick={() => onBranch(Number(entry.id))} title="Start a variant of the icon from this point">
-                Variant from here
-              </button>
-            )}
-          </div>
-        )}
-        {failed(message) && <div className="tool-error">The model couldn't answer: {readableError(message!.errorMessage!)}</div>}
-      </>
+      <Message className="group/answer">
+        <MessageContent className="gap-3">
+          {tools.length > 0 && <Trace parts={tools} />}
+          {text && <Markdown text={text} />}
+          {text && !last && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="-ml-2 self-start text-muted-foreground opacity-0 transition-opacity group-hover/answer:opacity-100 focus-visible:opacity-100"
+              onClick={() => onBranch(Number(entry.id))}
+              title="Start a variant of the icon from this point"
+            >
+              <GitBranchIcon /> Variant from here
+            </Button>
+          )}
+          {failed(message) && <Notice>The model couldn't answer: {readableError(message!.errorMessage!)}</Notice>}
+        </MessageContent>
+      </Message>
     );
   }
   if (entry.kind === "pi.tool-result") {
     const parts = partsOf(message);
     const images = parts.filter((p) => p.type === "image");
-    if (message?.isError) return <div className="tool-error">{message.toolName}: {parts.map((p) => p.text).join(" ")}</div>;
+    if (message?.isError)
+      return (
+        <Notice>
+          <span className="font-mono text-xs">{message.toolName}</span> {parts.map((p) => p.text).join(" ")}
+        </Notice>
+      );
     if (images.length === 0) return null;
     return (
-      <div className="shots">
+      <div className="flex flex-wrap gap-2">
         {images.map((p, i) => (
-          <a key={i} href={`data:${p.mimeType};base64,${p.data}`} target="_blank" rel="noreferrer">
-            <img alt="What the AI looked at" src={`data:${p.mimeType};base64,${p.data}`} />
+          <a key={i} href={`data:${p.mimeType};base64,${p.data}`} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border bg-card transition-transform hover:scale-[1.02]">
+            <img alt="What the AI looked at" className="h-24 w-auto" src={`data:${p.mimeType};base64,${p.data}`} />
           </a>
         ))}
       </div>
@@ -130,18 +217,78 @@ function Entry({ entry, onBranch, last }: { entry: EntryRecord; onBranch: (entry
   return null;
 }
 
+/** The one input surface: grows with the text, Enter sends, Shift+Enter breaks the line. */
+export function Composer({
+  onSend,
+  onStop,
+  busy = false,
+  placeholder,
+  autoFocus = true,
+  draft,
+  setDraft,
+}: {
+  onSend: (text: string) => void;
+  onStop?: () => void;
+  busy?: boolean;
+  placeholder: string;
+  autoFocus?: boolean;
+  draft: string;
+  setDraft: (text: string) => void;
+}) {
+  const send = (event?: FormEvent) => {
+    event?.preventDefault();
+    const text = draft.trim();
+    if (text) onSend(text);
+  };
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      send();
+    }
+  };
+  return (
+    <form
+      onSubmit={send}
+      className="rounded-2xl border bg-card shadow-[0_1px_0_0_var(--border),0_12px_32px_-16px_oklch(0.3_0.1_300/0.25)] transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-4 focus-within:ring-ring/10"
+    >
+      <Textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={onKey}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        rows={1}
+        className="max-h-48 min-h-12 resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[0.9375rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
+      />
+      <div className="flex items-center justify-between gap-2 px-3 pb-3">
+        <span className="hidden items-center gap-1 text-[0.6875rem] text-muted-foreground sm:flex">
+          <Kbd>↵</Kbd> send <span className="mx-1 opacity-40">·</span> <Kbd>⇧↵</Kbd> new line
+        </span>
+        <div className="ml-auto flex items-center gap-1.5">
+          {busy && onStop && (
+            <Button type="button" variant="secondary" size="icon-sm" className="rounded-full" onClick={onStop} title="Stop" aria-label="Stop">
+              <SquareIcon className="size-3 fill-current" />
+            </Button>
+          )}
+          <Button type="submit" size="icon-sm" className="rounded-full" disabled={!draft.trim()} title="Send" aria-label="Send">
+            <ArrowUpIcon />
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 type ChatProps = {
   id: number;
-  title: string;
   live: LiveState;
   onBranch: (entryId: number) => void;
 };
 
-export function Chat({ id, title, live, onBranch }: ChatProps) {
+export function Chat({ id, live, onBranch }: ChatProps) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const view = live.view;
   const liveDoc = view?.docs["pi.live"] as
     | { run?: unknown; generation?: { message?: Message; retry?: { error: string } }; tools?: { name: string; status: string }[] }
@@ -152,14 +299,8 @@ export function Chat({ id, title, live, onBranch }: ChatProps) {
   const lastAssistant = [...entries].reverse().find((e) => e.kind === "pi.assistant");
 
   useEffect(() => setPending([]), [users, id]);
-  useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [entries.length, liveDoc?.generation?.message, pending.length]);
 
-  async function submit(event?: FormEvent) {
-    event?.preventDefault();
-    const text = draft.trim();
-    if (!text) return;
+  async function send(text: string) {
     setDraft("");
     setError(null);
     setPending((list) => [...list, text]);
@@ -172,82 +313,80 @@ export function Chat({ id, title, live, onBranch }: ChatProps) {
     }
   }
 
-  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void submit();
-    }
-  };
-
   const streaming = partsOf(liveDoc?.generation?.message);
   const streamingText = streaming.filter((p) => p.type === "text").map((p) => p.text).join("");
+  const streamingTools = streaming.filter((p) => p.type === "toolCall");
   const running = liveDoc?.tools?.filter((t) => t.status !== "done") ?? [];
+  const status = running.length ? `${label(running[0]!.name)}…` : "Thinking…";
+  const empty = entries.length === 0 && pending.length === 0;
 
   return (
-    <main className="pane chat">
-      <header className="pane-header">
-        <h2>{title}</h2>
-      </header>
-      <div className="log" ref={scroller}>
-        <div className="thread">
-        {entries.length === 0 && pending.length === 0 && (
-          <div className="hint">
-            <p>What should the icon be?</p>
-            <p className="muted">e.g. “a dotted lightning bolt for a menu bar app, warm amber on espresso”</p>
-          </div>
-        )}
-        {groups(entries).map((group) =>
-          Array.isArray(group) ? (
-            <div className="tools" key={group[0]!.id}>
-              {group.flatMap((entry) => partsOf(entry.model?.[0] as Message).filter((p) => p.type === "toolCall")).map((p, i) => (
-                <ToolChip key={i} part={p} />
+    <section aria-label="Chat" className="flex w-[26rem] min-w-[22rem] shrink-0 flex-col border-r bg-background xl:w-[30rem]">
+      <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+        <MessageScroller className="flex-1">
+          <MessageScrollerViewport className="scroll-fade-b">
+            <MessageScrollerContent className="mx-auto w-full max-w-2xl gap-6 px-5 pt-6 pb-10">
+              {empty && (
+                <div className="flex flex-1 flex-col justify-end gap-4 pb-2">
+                  <div>
+                    <p className="font-medium text-lg tracking-tight">What should it be?</p>
+                    <p className="text-muted-foreground text-sm">Describe the icon. The AI places every dot and checks its work.</p>
+                  </div>
+                  <div className="flex flex-col items-start gap-2">
+                    {STARTERS.map((starter) => (
+                      <button
+                        key={starter}
+                        type="button"
+                        onClick={() => void send(starter)}
+                        className="rounded-full border bg-card px-3 py-1.5 text-left text-sm transition-colors hover:border-ring/50 hover:bg-accent"
+                      >
+                        {starter}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {groups(entries).map((group) => (
+                <MessageScrollerItem key={Array.isArray(group) ? group[0]!.id : group.id} messageId={String(Array.isArray(group) ? group[0]!.id : group.id)} scrollAnchor={!Array.isArray(group) && group.kind === "pi.user"}>
+                  {Array.isArray(group) ? <Trace parts={group.flatMap(toolCalls)} /> : <Entry entry={group} onBranch={onBranch} last={group === lastAssistant && !busy} />}
+                </MessageScrollerItem>
               ))}
-            </div>
-          ) : (
-            <Entry key={group.id} entry={group} onBranch={onBranch} last={group === lastAssistant && !busy} />
-          ),
-        )}
-        {pending.map((text, i) => (
-          <div key={i} className="msg user pending">
-            {text}
-          </div>
-        ))}
-        {busy && (
-          <div className="msg assistant streaming">
-            {streamingText ? (
-              <Markdown text={streamingText} streaming />
-            ) : running.length ? (
-              `${TOOL_LABELS[running[0]!.name] ?? running[0]!.name}…`
-            ) : (
-              "Thinking…"
-            )}
-            {liveDoc?.generation?.retry && <div className="muted">Retrying: {liveDoc.generation.retry.error}</div>}
-          </div>
-        )}
-        {(error ?? live.error) && <div className="tool-error">{error ?? live.error}</div>}
-        </div>
-      </div>
-      <form className="composer" onSubmit={submit}>
-        <div className="input-box">
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKey}
+              {pending.map((text, i) => (
+                <MessageScrollerItem key={`pending-${i}`} scrollAnchor>
+                  <UserMessage text={text} pending />
+                </MessageScrollerItem>
+              ))}
+              {busy && (
+                <MessageScrollerItem>
+                  <Message>
+                    <MessageContent className="gap-3">
+                      {streamingTools.length > 0 && <Trace parts={streamingTools} active />}
+                      {streamingText ? <Markdown text={streamingText} streaming /> : <span className="shimmer self-start font-medium text-sm">{status}</span>}
+                      {liveDoc?.generation?.retry && <p className="text-muted-foreground text-xs">Retrying: {liveDoc.generation.retry.error}</p>}
+                    </MessageContent>
+                  </Message>
+                </MessageScrollerItem>
+              )}
+              {(error ?? live.error) && (
+                <MessageScrollerItem>
+                  <Notice>{error ?? live.error}</Notice>
+                </MessageScrollerItem>
+              )}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton className="bottom-3" />
+        </MessageScroller>
+      </MessageScrollerProvider>
+      <div className="px-4 pb-4">
+        <Composer
+          draft={draft}
+          setDraft={setDraft}
+          onSend={(text) => void send(text)}
+          onStop={() => void api(`/api/icons/${id}/stop`, "POST")}
+          busy={busy}
           placeholder={busy ? "Steer or add to the request…" : "Describe the icon or what to change…"}
-          rows={2}
-          autoFocus
         />
-        {busy ? (
-          <button type="button" className="btn" onClick={() => void api(`/api/icons/${id}/stop`, "POST")}>
-            Stop
-          </button>
-        ) : (
-          <button type="submit" className="btn primary" disabled={!draft.trim()}>
-            Send
-          </button>
-        )}
-        </div>
-      </form>
-    </main>
+      </div>
+    </section>
   );
 }

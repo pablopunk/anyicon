@@ -1,7 +1,12 @@
+import { CopyPlusIcon, PlusIcon, SettingsIcon, Trash2Icon } from "lucide-react";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Chat } from "./chat";
-import { api, openIcon, useLive } from "./live";
+import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { Chat, Composer, STARTERS } from "./chat";
+import { api, type LiveState, openIcon, useLive } from "./live";
 import { IconImage, Preview } from "./preview";
 import { Settings, useSettings } from "./settings";
 import "./style.css";
@@ -21,6 +26,118 @@ function useRoute(): [number | null, (id: number | null) => void] {
   return [id, (next) => (location.hash = next === null ? "" : `#/icon/${next}`)];
 }
 
+function RailButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-10 rounded-xl text-muted-foreground hover:text-foreground" onClick={onClick} aria-label={label}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function Rail({ live, id, onCreate, onVariant, onDelete, onSettings }: {
+  live: LiveState;
+  id: number | null;
+  onCreate: () => void;
+  onVariant: (id: number) => void;
+  onDelete: (id: number) => void;
+  onSettings: () => void;
+}) {
+  return (
+    <nav aria-label="Icons" className="flex w-[4.25rem] shrink-0 flex-col items-center gap-2 border-r bg-background py-3">
+      <a href="#" className="mb-1 grid size-10 place-items-center" title="anyicon">
+        <img src="/favicon.svg" alt="anyicon" className="size-8" />
+      </a>
+      <RailButton label="New icon" onClick={onCreate}>
+        <PlusIcon className="size-5" />
+      </RailButton>
+      <div className="my-1 h-px w-6 bg-border" />
+      <ul className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto py-1">
+        {live.library?.map((item) => (
+          <li key={item.id}>
+            <ContextMenu>
+              <Tooltip>
+                <ContextMenuTrigger asChild>
+                  <TooltipTrigger asChild>
+                    <a
+                      href={`#/icon/${item.id}`}
+                      aria-current={item.id === id}
+                      aria-label={item.title}
+                      className={cn(
+                        "grid size-11 place-items-center rounded-[0.9rem] ring-offset-2 ring-offset-background transition-all hover:scale-105",
+                        item.id === id ? "ring-2 ring-primary" : "opacity-80 hover:opacity-100",
+                      )}
+                    >
+                      {item.icon && item.icon.dots.length > 0 ? (
+                        <IconImage icon={item.icon} size={44} variant="full" />
+                      ) : (
+                        <span className="size-11 rounded-[0.9rem] border border-dashed bg-muted/50" />
+                      )}
+                    </a>
+                  </TooltipTrigger>
+                </ContextMenuTrigger>
+                <TooltipContent side="right">{item.title}</TooltipContent>
+              </Tooltip>
+              <ContextMenuContent className="w-44 rounded-xl">
+                <ContextMenuItem onSelect={() => onVariant(item.id)}>
+                  <CopyPlusIcon /> Variant
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem variant="destructive" onSelect={() => onDelete(item.id)}>
+                  <Trash2Icon /> Delete
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
+          </li>
+        ))}
+      </ul>
+      <RailButton label="Settings" onClick={onSettings}>
+        <SettingsIcon className="size-5" />
+      </RailButton>
+    </nav>
+  );
+}
+
+/** No icon open: the brand, one input, and starters. Sending makes the icon and its first message at once. */
+function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text?: string) => void }) {
+  const [draft, setDraft] = useState("");
+  return (
+    <main className="stage-surface flex flex-1 items-center justify-center overflow-y-auto p-8">
+      <div className="flex w-full max-w-xl flex-col items-center gap-8">
+        <div className="flex flex-col items-center gap-5 text-center">
+          <img src="/favicon.svg" alt="" className="size-20 animate-reveal drop-shadow-[0_20px_40px_var(--glow)]" />
+          <div className="space-y-2">
+            <h1 className="font-semibold text-4xl tracking-tight">Design an icon by describing it.</h1>
+            <p className="text-balance text-muted-foreground">
+              The AI places every dot, looks at the result, and refines it. Export for every platform when it's right.
+            </p>
+          </div>
+        </div>
+        <div className="w-full">
+          <Composer draft={draft} setDraft={setDraft} onSend={(text) => onStart(text)} placeholder="A dotted lightning bolt for a menu bar app…" />
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          {STARTERS.map((starter) => (
+            <button
+              key={starter}
+              type="button"
+              onClick={() => onStart(starter)}
+              className="rounded-full border bg-card/70 px-3 py-1.5 text-muted-foreground text-sm backdrop-blur transition-colors hover:border-ring/50 hover:text-foreground"
+            >
+              {starter}
+            </button>
+          ))}
+        </div>
+        {connecting && <p className="shimmer text-sm">Connecting…</p>}
+      </div>
+    </main>
+  );
+}
+
 function App() {
   const live = useLive();
   const [id, go] = useRoute();
@@ -32,12 +149,22 @@ function App() {
   useEffect(() => {
     if (settings.loaded && !settings.ready) setShowSettings(true);
   }, [settings.loaded, settings.ready]);
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 6000);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   const run = (work: () => Promise<unknown>) => () => {
     setError(null);
     work().catch((e: Error) => setError(e.message));
   };
-  const create = run(async () => go((await api<{ id: number }>("/api/icons", "POST")).id));
+  const start = (text?: string) =>
+    run(async () => {
+      const created = (await api<{ id: number }>("/api/icons", "POST")).id;
+      if (text) await api(`/api/icons/${created}/messages`, "POST", { text, requestId: crypto.randomUUID() });
+      go(created);
+    })();
   const variant = (of: number, entryId?: number) =>
     run(async () => go((await api<{ id: number }>(`/api/icons/${of}/fork`, "POST", { entryId })).id))();
   const remove = (which: number) =>
@@ -46,87 +173,33 @@ function App() {
       await api(`/api/icons/${which}`, "DELETE");
       if (which === id) go(null);
     })();
-  const [menu, setMenu] = useState<{ id: number; x: number; y: number } | null>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && close();
-    addEventListener("pointerdown", close);
-    addEventListener("keydown", onKey);
-    addEventListener("blur", close);
-    return () => {
-      removeEventListener("pointerdown", close);
-      removeEventListener("keydown", onKey);
-      removeEventListener("blur", close);
-    };
-  }, [menu]);
 
   const open = live.library?.find((item) => item.id === id);
+  const busy = Boolean((live.view?.docs["pi.live"] as { run?: unknown } | undefined)?.run);
   return (
-    <div className="app">
-      <nav className="library" aria-label="Icons">
-        <button type="button" className="btn ghost tile-button" onClick={create} title="New icon" aria-label="New icon">
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-        </button>
-        <ul>
-          {live.library?.map((item) => (
-            <li key={item.id}>
-              <a
-                href={`#/icon/${item.id}`}
-                aria-current={item.id === id}
-                title={item.title}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setMenu({ id: item.id, x: e.clientX, y: e.clientY });
-                }}
-              >
-                {item.icon && item.icon.dots.length > 0 ? <IconImage icon={item.icon} size={40} variant="full" /> : <span className="empty" />}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <button type="button" className="btn ghost tile-button" onClick={() => setShowSettings(true)} title="Settings" aria-label="Settings">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        </button>
-      </nav>
-      {id === null || !open ? (
-        <main className="pane welcome">
-          <img src="/favicon.svg" width="56" height="56" alt="" />
-          <h1>anyicon</h1>
-          <p className="muted">Describe an icon and design it together with the AI. Each chat is one icon.</p>
-          <button type="button" className="btn primary" onClick={create}>
-            New icon
-          </button>
-          {live.library === null && <p className="muted">Connecting…</p>}
-        </main>
-      ) : (
-        <>
-          <Chat id={id} title={open.title} live={live} onBranch={(entryId) => variant(id, entryId)} />
-          <Preview icon={live.icon} id={id} />
-        </>
-      )}
-      {menu && (
-        <div className="menu" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
-          <button type="button" role="menuitem" onClick={() => (setMenu(null), variant(menu.id))} title="Fork this chat into a variant of the icon">
-            Variant
-          </button>
-          <button type="button" role="menuitem" className="danger" onClick={() => (setMenu(null), remove(menu.id))}>
-            Delete
-          </button>
-        </div>
-      )}
-      {error && (
-        <div className="toast" role="alert" onClick={() => setError(null)}>
-          {error}
-        </div>
-      )}
-      {showSettings && <Settings settings={settings} onClose={() => setShowSettings(false)} />}
-    </div>
+    <TooltipProvider delayDuration={300}>
+      <div className="flex h-full overflow-hidden">
+        <Rail live={live} id={id} onCreate={() => start()} onVariant={(of) => variant(of)} onDelete={remove} onSettings={() => setShowSettings(true)} />
+        {id === null || !open ? (
+          <Welcome connecting={live.library === null} onStart={start} />
+        ) : (
+          <>
+            <Chat id={id} live={live} onBranch={(entryId) => variant(id, entryId)} />
+            <Preview icon={live.icon} id={id} title={open.title} busy={busy} />
+          </>
+        )}
+        {error && (
+          <div
+            role="alert"
+            onClick={() => setError(null)}
+            className="fade-in slide-in-from-bottom-2 fixed bottom-5 left-1/2 z-50 -translate-x-1/2 animate-in rounded-full border border-destructive/30 bg-popover px-4 py-2 text-destructive text-sm shadow-lg"
+          >
+            {error}
+          </div>
+        )}
+        <Settings settings={settings} open={showSettings} onOpenChange={setShowSettings} />
+      </div>
+    </TooltipProvider>
   );
 }
 
