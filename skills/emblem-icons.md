@@ -87,7 +87,9 @@ One-color drawings (menu bar and tray glyphs, Android monochrome, iOS tinted) fi
 apart only by its color vanishes into the silhouette. When that part is what makes the mark recognizable (a speaker's
 cones, a camera's lens, a face's eyes), mark it with `color_shape mono: "hole"`: it is knocked out, and a shape drawn
 after it on top fills again, so a cone with a cap reads as a ring with a dot. `mono: "hide"` leaves out decoration that
-only clutters the glyph. Keep the silhouette alone when it already reads. Check the menu bar preview at 16 px: a hole
+only clutters the glyph. Overlapping pieces (stacked windows, cards, a badge on a corner) merge into one blob: mark
+each piece in front with `mono: "gap"` and it cuts a thin outline into what is behind it, in one-color drawings only.
+The colored icon never changes with `mono`: never add cut or duplicate shapes to fix a glyph. Keep the silhouette alone when it already reads. Check the menu bar preview at 16 px: a hole
 needs about a pixel of body around it, and a ring about a pixel of width, or they close up.
 
 ## 7. Depth: solids, not hand-drawn faces

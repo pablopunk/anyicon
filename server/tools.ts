@@ -288,7 +288,7 @@ const ShapeColorParams = {
   mono: Type.Optional(
     Type.Union([...MONO.map((m) => Type.Literal(m)), Type.Null()], {
       description:
-        "What this add shape becomes in the one-color drawings (menu bar and tray glyphs, Android monochrome, iOS tinted), which otherwise fill every shape solid: 'hole' knocks it out of what is under it, in drawing order (a later shape on top fills again: a ring, a cap inside it); 'hide' leaves it out; null: solid again. Kept when the shape is replaced without it.",
+        "What this add shape becomes in the one-color drawings (menu bar and tray glyphs, Android monochrome, iOS tinted), which otherwise fill every shape solid: 'hole' knocks it out of what is under it, in drawing order (a later shape on top fills again: a ring, a cap inside it); 'hide' leaves it out; 'gap' keeps it solid but cuts a thin gap around it into the shapes behind it, so overlapping pieces (stacked windows, cards, a badge on an icon) stay apart; null: solid again. The colored icon never changes: never add cut or duplicate shapes to make the one-color drawings read. Kept when the shape is replaced without it.",
     }),
   ),
 };

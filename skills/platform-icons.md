@@ -49,7 +49,8 @@ description: What each platform needs from an app icon (macOS, Windows, iOS, And
   dark taskbars, and a colored one.
 - **Linux tray**: 22 and 24 px (and @2x 44/48), dark, light and colored.
 - The glyph is the mark alone, no tile. At 16 px it is the small mark: check `preview kinds: ["menubar"]`. Shapes marked
-  `mono: "hole"` are knocked out of every one-color drawing (glyphs, Android monochrome, iOS tinted).
+  `mono: "hole"` are knocked out of every one-color drawing (glyphs, Android monochrome, iOS tinted); shapes marked
+  `mono: "gap"` cut a thin outline into what is behind them there, so overlapping pieces stay apart.
 
 ## Source (`source/`)
 `mark.svg` and `mark-small.svg` (one path, `currentColor`), `tile.svg`, and `icon.json` (the full geometry).

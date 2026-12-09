@@ -84,7 +84,8 @@ with a light top and shaded sides, and the fill colors their dots to match.
 A menu bar icon is a **template** (black, takes the bar's foreground color) plus a **colored** variant (e.g. gold
 `#F5B400`). It must read on light and dark bars: always look at `preview` with `kinds: ["menubar"]` and check both.
 One-color drawings ignore dot colors. Where a colored part carries the mark (eyes, a lens), `color_shape mono: "hole"`
-leaves its dots out there (a later shape on top fills again); `mono: "hide"` drops decoration from the glyph.
+leaves its dots out there (a later shape on top fills again); `mono: "hide"` drops decoration from the glyph;
+`mono: "gap"` on a piece in front clears the dots behind it along its outline, so overlapping pieces stay apart.
 
 ## 8. App icon
 Put the mark on a tile (`set_tile`): a dark rounded tile with a subtle rim, a faint dot field in two opposite corners

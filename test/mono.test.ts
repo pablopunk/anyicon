@@ -46,3 +46,22 @@ describe("one-color drawings", () => {
     expect(iconSvg(marked, { size: 64 }).replace(/ai[0-9a-z]+/g, "")).toBe(iconSvg(plain, { size: 64 }).replace(/ai[0-9a-z]+/g, ""));
   });
 });
+
+describe("gaps between overlapping pieces", () => {
+  const rect = (id: string, x: number, y: number, gap: boolean): Shape => ({
+    id, op: "add", corners: [{ x, y }, { x: x + 14, y }, { x: x + 14, y: y + 10 }, { x, y: y + 10 }], ...(gap && { mono: "gap" as const }),
+  });
+  const windows = (style: string, gap: boolean): Icon => ({ ...blankIcon("Windows"), style, shapes: [rect("back", 5, 5, false), rect("front", 12, 13, gap)] });
+
+  it("cut a thin outline around a gap shape into what is behind it, in one color only", () => {
+    // Just outside the front window's grown top edge (y 13 - 1.15), inside the back window.
+    expect(alphaAt(windows("solid-emblem", false), 128, 15, 11.6)).toBe(255);
+    expect(alphaAt(windows("solid-emblem", true), 128, 15, 11.6)).toBeLessThan(60);
+    // Both windows stay solid away from the gap.
+    expect(alphaAt(windows("solid-emblem", true), 128, 8, 8)).toBe(255);
+    expect(alphaAt(windows("solid-emblem", true), 128, 20, 18)).toBe(255);
+    // The colored icon is the same with or without it.
+    const colored = (gap: boolean) => Buffer.from(svgPixels(iconSvg(windows("solid-emblem", gap), { size: 64 }), 64).data).toString("base64");
+    expect(colored(true)).toBe(colored(false));
+  });
+});

@@ -47,7 +47,8 @@ function silhouette(shapes: readonly Shape[], grow: number, level: number, fill:
 /**
  * The one-color silhouette when some shapes are marked `mono`: every add shape in drawing order, white into a mask
  * (grown with round corners like the body) or black for a "hole" (grown only by the corner radius, so a ring of body
- * stays around it); "hide" shapes are skipped. Cuts punch through last, as in the body.
+ * stays around it); "hide" shapes are skipped; a "gap" shape (and each solid) first cuts a `seam`-wide outline around
+ * itself into what is behind. Cuts punch through last, as in the body.
  */
 function monoSilhouette(shapes: readonly Shape[], grow: number, radius: number, fill: string, id: string, box: number, seam: number): MarkSvg {
   const grown = (shape: Shape, paint: string, by: number) =>
@@ -58,6 +59,7 @@ function monoSilhouette(shapes: readonly Shape[], grow: number, radius: number, 
     let gap = "";
     if (shape.solid && i > 0 && shapes[i - 1]!.solid !== shape.solid)
       gap = shapes.filter((s) => s.solid === shape.solid && s.mono !== "hide").map((s) => grown(s, "#000", grow + seam)).join("");
+    else if (shape.mono === "gap" && i > 0) gap = grown(shape, "#000", grow + seam);
     return gap + (shape.mono === "hole" ? grown(shape, "#000", radius) : grown(shape, "#fff", grow));
   });
   const cuts = shapes.filter((s) => s.op === "cut").map((s) => grown(s, "#000", 0));

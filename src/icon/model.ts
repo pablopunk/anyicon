@@ -17,9 +17,11 @@ export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; color?: s
 /**
  * One-color drawings fill every add shape solid by default, so detail drawn in another color disappears into the
  * silhouette. "hole": the shape is knocked out of what is under it, in drawing order, so a later shape on top fills
- * again (a speaker cone as a ring, a dust cap inside it). "hide": left out of one-color drawings.
+ * again (a speaker cone as a ring, a dust cap inside it). "hide": left out of one-color drawings. "gap": the shape
+ * stays solid but cuts a thin gap into what is behind it, so overlapping pieces (stacked windows, cards) stay apart.
+ * Solids get that gap by themselves.
  */
-export const MONO = ["hole", "hide"] as const;
+export const MONO = ["hole", "hide", "gap"] as const;
 export type Mono = (typeof MONO)[number];
 
 /** A mark: dots in a `box`-unit square. `dot` is the full dot diameter. */
