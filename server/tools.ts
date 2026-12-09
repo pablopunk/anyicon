@@ -30,7 +30,7 @@ import {
 import { emblemOf, FINISHES, hasMark, isEmblem, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
 import { IconDoc, LibraryDoc, plain } from "./docs";
-import { exportZip } from "./export";
+import { exportZipAsync } from "./export-pool";
 import { PREVIEW_KINDS, renderPreviews } from "./preview";
 import { svgPixels } from "./raster";
 import { readSkill, skillsPrompt } from "./skills";
@@ -816,7 +816,7 @@ const exportIcon = tool(
   async (_args, api, context) => {
     const icon = await readIcon(api, context);
     if (!hasMark(icon)) throw new Error("The icon is empty: no dots or shapes yet.");
-    const { name, zip } = exportZip(icon);
+    const { name, zip } = await exportZipAsync(icon);
     const dir = join(exportTarget.dir, String(api.conversationId));
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, name), zip);

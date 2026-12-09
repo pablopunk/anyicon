@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, RotateCcwIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, LoaderCircleIcon, RotateCcwIcon } from "lucide-react";
 import { memo, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -81,6 +81,8 @@ export function Preview({ live, id, title, busy, onRestore }: {
   const [previewRetry, setPreviewRetry] = useState(0);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const currentIcon = live.openId === id ? live.icon : null;
   const checkpoint = live.openId === id ? live.view?.entries.findLast(isIconVersion)?.id : undefined;
@@ -96,6 +98,25 @@ export function Preview({ live, id, title, busy, onRestore }: {
   const previewError = preview && "error" in preview ? preview.error : null;
   const icon = historical ? (preview && "icon" in preview ? preview.icon : null) : currentIcon;
   const empty = !icon || !hasMark(icon);
+
+  /** Builds the zip on the server (off its main thread), then saves it: the button shows progress meanwhile. */
+  async function exportZip() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const response = await fetch(`/api/icons/${id}/export.zip`);
+      if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error ?? response.statusText);
+      const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "icons.zip";
+      const url = URL.createObjectURL(await response.blob());
+      const link = Object.assign(document.createElement("a"), { href: url, download: name });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : "Export failed.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   useEffect(() => {
     if (checkpoint === undefined && !live.synced) return;
@@ -156,10 +177,15 @@ export function Preview({ live, id, title, busy, onRestore }: {
             <RotateCcwIcon /> {restoring ? "Restoring…" : "Restore this version"}
           </Button>
         ) : (
-          <Button asChild size="sm" className="shrink-0 rounded-full px-4 shadow-[0_8px_24px_-8px_var(--glow)] aria-disabled:pointer-events-none aria-disabled:opacity-50">
-            <a href={empty ? undefined : `/api/icons/${id}/export.zip`} download aria-disabled={empty}>
-              <DownloadIcon /> Export
-            </a>
+          <Button
+            size="sm"
+            className="shrink-0 rounded-full px-4 shadow-[0_8px_24px_-8px_var(--glow)]"
+            disabled={empty || exporting}
+            aria-busy={exporting}
+            title={exportError ?? undefined}
+            onClick={() => void exportZip()}
+          >
+            {exporting ? <LoaderCircleIcon className="animate-spin" /> : <DownloadIcon />} {exporting ? "Exporting…" : exportError ? "Retry export" : "Export"}
           </Button>
         )}
       </header>

@@ -8,7 +8,7 @@ import type { WatchHandle } from "@earendil-works/pi-durable";
 import type { WebSocket } from "ws";
 import type { Icon } from "../src/icon/model";
 import type { Analytics } from "./analytics";
-import { exportZip } from "./export";
+import { exportZipAsync } from "./export-pool";
 import { type Agent, HttpError, type Icons } from "./icons";
 import { latestSol, THINKING } from "./model-choice";
 import type { User, Users } from "./users";
@@ -159,9 +159,9 @@ export function createApi(deps: Deps) {
       return send(response, 200, { id: variant });
     }
     if (action === "export.zip" && method === "GET") {
-      const { name, zip } = exportZip(await icons.icon(id));
+      const { name, zip } = await exportZipAsync(await icons.icon(id));
       track("exported", "/icon");
-      response.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${name}"` });
+      response.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${name}"`, "content-length": zip.length });
       return response.end(zip);
     }
     throw new HttpError(404, "Not found.");
