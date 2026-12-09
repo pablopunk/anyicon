@@ -101,5 +101,7 @@ so the glyph still reads as a solid.
 - Keep one viewing angle for every solid in the icon (the default 30° is isometric); mixing angles breaks the space.
 - Stacking is drawing order: add the solids at the back (higher up the screen) first, then the ones in front.
 - A thick slab reads better than a thin one at small sizes: a height of at least 2.5 units in a 32-unit box.
-- Leave about a rim's width between separate solids, or let them overlap clearly; touching edges merge into one blob.
+- Pieces of one object (a mouse's two buttons and body, a chopped board) line up on one grid with the same height and
+  even gaps of about 1.8 units: the rims take about a unit each, so narrower gaps close up.
+- Round corners go in the top's `corners` (sample each arc with 6–8 points): the curved side stays one smooth surface.
 - Recolor a face with `color_shape` (`<id>.top`, `<id>.side1`…); remove a whole solid with `remove_shape <id>`.
