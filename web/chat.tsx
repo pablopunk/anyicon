@@ -1,6 +1,6 @@
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { ArrowUpIcon, ChevronRightIcon, GitBranchIcon, SparklesIcon, SquareIcon, TriangleAlertIcon } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -13,6 +13,7 @@ import {
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -289,6 +290,17 @@ export function Composer({
   );
 }
 
+// Sending always jumps back to the live end, even if the user had scrolled up.
+function FollowOnSend({ sent }: { sent: number }) {
+  const { scrollToEnd } = useMessageScroller();
+  const prev = useRef(sent);
+  useLayoutEffect(() => {
+    if (sent > prev.current) scrollToEnd({ behavior: "auto" });
+    prev.current = sent;
+  }, [sent, scrollToEnd]);
+  return null;
+}
+
 type ChatProps = {
   id: number;
   live: LiveState;
@@ -335,7 +347,7 @@ export function Chat({ id, live, onBranch }: ChatProps) {
       aria-label="Chat"
       className="flex w-[26rem] min-w-[22rem] shrink-0 flex-col border-r bg-background xl:w-[30rem] max-md:min-h-0 max-md:w-full max-md:min-w-0 max-md:flex-1 max-md:border-t max-md:border-r-0"
     >
-      <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      <MessageScrollerProvider key={id} autoScroll defaultScrollPosition="end">
         <MessageScroller className="flex-1">
           <MessageScrollerViewport className="scroll-fade-b">
             <MessageScrollerContent className="mx-auto w-full max-w-2xl gap-6 px-5 pt-6 pb-10 max-md:px-4 max-md:pt-4 max-md:pb-6">
@@ -360,7 +372,7 @@ export function Chat({ id, live, onBranch }: ChatProps) {
                 </div>
               )}
               {groups(entries).map((group) => (
-                <MessageScrollerItem key={Array.isArray(group) ? group[0]!.id : group.id} messageId={String(Array.isArray(group) ? group[0]!.id : group.id)} scrollAnchor={!Array.isArray(group) && group.kind === "pi.user"}>
+                <MessageScrollerItem key={Array.isArray(group) ? group[0]!.id : group.id} messageId={String(Array.isArray(group) ? group[0]!.id : group.id)}>
                   {Array.isArray(group) ? <Trace parts={group.flatMap(toolCalls)} /> : <Entry
                     entry={group}
                     onBranch={onBranch}
@@ -369,7 +381,7 @@ export function Chat({ id, live, onBranch }: ChatProps) {
                 </MessageScrollerItem>
               ))}
               {pending.map((text, i) => (
-                <MessageScrollerItem key={`pending-${i}`} scrollAnchor>
+                <MessageScrollerItem key={`pending-${i}`}>
                   <UserMessage text={text} pending />
                 </MessageScrollerItem>
               ))}
@@ -392,6 +404,7 @@ export function Chat({ id, live, onBranch }: ChatProps) {
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton className="bottom-3" />
+          <FollowOnSend sent={users + pending.length} />
         </MessageScroller>
       </MessageScrollerProvider>
       <div className="px-4 pb-4 max-md:px-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
