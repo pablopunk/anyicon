@@ -379,13 +379,19 @@ const addSolid = tool(
   [
     "Add a 3D-looking solid: a top face pushed down by `height`, drawn as its top plus the sides that face the viewer.",
     "The faces share a `solid` id, so the emblem styles draw them as one body with one rim and sharp seams, the top lit, the left sides a little darker, the right sides darkest. Use it for isometric blocks, boards, steps, coins and cylinders instead of hand-drawn faces.",
-    "Give one top: iso {cx, cy, width, depth, angle?} (an isometric rectangle centered on cx, cy; width runs down-right, depth down-left, at angle degrees below horizontal, default 30), ellipse {cx,cy,rx,ry} (a cylinder or coin), or corners.",
+    "Give one top: iso {cx, cy, width, depth, angle?, radius?} (an isometric rectangle centered on cx, cy; width runs down-right, depth down-left, at angle degrees below horizontal, default 30; radius rounds its corners), ellipse {cx,cy,rx,ry} (a cylinder or coin), or corners.",
     "Faces are shapes `<id>.top`, `<id>.side1`…; recolor them with color_shape, remove them all with remove_shape id. Drawing order is stacking order: add back solids first.",
   ].join(" "),
   Type.Object({
     id: Type.Optional(Type.String({ description: "Solid id; reusing one replaces that solid. Default: a new id." })),
     iso: Type.Optional(
-      Type.Object({ cx: Type.Number(), cy: Type.Number(), width: Type.Number({ minimum: 0.1 }), depth: Type.Number({ minimum: 0.1 }), angle: Type.Optional(Type.Number({ minimum: 5, maximum: 60 })) }),
+      Type.Object({ cx: Type.Number(), cy: Type.Number(), width: Type.Number({ minimum: 0.1 }), depth: Type.Number({ minimum: 0.1 }), angle: Type.Optional(Type.Number({ minimum: 5, maximum: 60 })),
+        radius: Type.Optional(
+          Type.Union([Type.Number({ minimum: 0 }), Type.Array(Type.Number({ minimum: 0 }), { minItems: 4, maxItems: 4 })], {
+            description: "Round the top's corners, in its own plane: one radius, or [back, right, front, left].",
+          }),
+        ),
+      }),
     ),
     ellipse: Type.Optional(Type.Object({ cx: Type.Number(), cy: Type.Number(), rx: Type.Number(), ry: Type.Number() })),
     corners: Type.Optional(Type.Array(P, { minItems: 3 })),
@@ -396,7 +402,7 @@ const addSolid = tool(
   }),
   async (args, api, context) => {
     let top: Point[];
-    if (args.iso) top = isoRect(args.iso.cx, args.iso.cy, args.iso.width, args.iso.depth, args.iso.angle);
+    if (args.iso) top = isoRect(args.iso.cx, args.iso.cy, args.iso.width, args.iso.depth, args.iso.angle, args.iso.radius);
 else if (args.ellipse) top = ellipse(args.ellipse.cx, args.ellipse.cy, args.ellipse.rx, args.ellipse.ry);
     else if (args.corners) top = args.corners;
     else throw new Error("Give iso, ellipse or corners for the top.");

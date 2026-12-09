@@ -3,15 +3,35 @@ import { round } from "./geometry";
 import type { Point, Shape } from "./model";
 import { mix } from "./styles/emblem";
 
-/** An isometric rectangle centered on (cx, cy): `width` runs down-right and `depth` down-left, `angle` degrees below
- * horizontal. Corners: back, right, front, left. */
-export function isoRect(cx: number, cy: number, width: number, depth: number, angle = 30): Point[] {
+/**
+ * An isometric rectangle centered on (cx, cy): `width` runs down-right and `depth` down-left, `angle` degrees below
+ * horizontal. Corners: back, right, front, left. `radius` rounds them (one for all, or one each in that order), in the
+ * rectangle's own plane, so a rounded corner stays round in perspective.
+ */
+export function isoRect(cx: number, cy: number, width: number, depth: number, angle = 30, radius: number | number[] = 0): Point[] {
   const t = (angle * Math.PI) / 180;
   const u = { x: Math.cos(t), y: Math.sin(t) };
   const v = { x: -Math.cos(t), y: Math.sin(t) };
   const back = { x: cx - (width * u.x + depth * v.x) / 2, y: cy - (width * u.y + depth * v.y) / 2 };
   const at = (w: number, d: number) => ({ x: round(back.x + w * u.x + d * v.x), y: round(back.y + w * u.y + d * v.y) });
-  return [at(0, 0), at(width, 0), at(width, depth), at(0, depth)];
+  const radii = Array.isArray(radius) ? [0, 1, 2, 3].map((i) => radius[i] ?? 0) : [radius, radius, radius, radius];
+  const most = Math.min(width, depth) / 2;
+  // Each corner: where it is, which way is inward, and where its quarter arc starts.
+  const corners = [
+    [0, 0, 1, 1, Math.PI],
+    [width, 0, -1, 1, 1.5 * Math.PI],
+    [width, depth, -1, -1, 0],
+    [0, depth, 1, -1, 0.5 * Math.PI],
+  ] as const;
+  return corners.flatMap(([w, d, sw, sd, start], i) => {
+    const r = Math.min(Math.max(0, radii[i]!), most);
+    if (r < 0.05) return [at(w, d)];
+    const [cw, cd] = [w + sw * r, d + sd * r];
+    return Array.from({ length: 7 }, (_, k) => {
+      const a = start + (k / 6) * (Math.PI / 2);
+      return at(cw + r * Math.cos(a), cd + r * Math.sin(a));
+    });
+  });
 }
 
 /** The visible sides of `top` pushed `height` down: one quad per edge whose outward normal points down the screen.

@@ -103,5 +103,10 @@ so the glyph still reads as a solid.
 - A thick slab reads better than a thin one at small sizes: a height of at least 2.5 units in a 32-unit box.
 - Pieces of one object (a mouse's two buttons and body, a chopped board) line up on one grid with the same height and
   even gaps of about 1.8 units: the rims take about a unit each, so narrower gaps close up.
-- Round corners go in the top's `corners` (sample each arc with 6–8 points): the curved side stays one smooth surface.
+- Round corners with `iso.radius` (one value, or `[back, right, front, left]`): the curved side stays one smooth
+  surface. Round only the corners on the object's outside, not where pieces face each other across a gap.
+- Example, a mouse in three pieces (width 12, length 16, buttons 6 long, gaps 1.8, height 3.4), back pieces first:
+  `add_solid {id: "left", iso: {cx: 17.3, cy: 10.1, width: 5.1, depth: 6, radius: [3, 0, 0, 0]}, height: 3.4}`,
+  `add_solid {id: "right", iso: {cx: 23.3, cy: 13.5, width: 5.1, depth: 6, radius: [0, 3, 0, 0]}, height: 3.4}`,
+  `add_solid {id: "body", iso: {cx: 12.6, cy: 16.3, width: 12, depth: 8.2, radius: [0, 0, 4.8, 4.8]}, height: 3.4}`.
 - Recolor a face with `color_shape` (`<id>.top`, `<id>.side1`…); remove a whole solid with `remove_shape <id>`.
