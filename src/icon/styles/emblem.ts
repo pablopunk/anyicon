@@ -37,6 +37,26 @@ function silhouette(shapes: readonly Shape[], grow: number, level: number, fill:
   return `<rect x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}" fill="${fill}" mask="url(#${maskId})"/>`;
 }
 
+/**
+ * The one-color silhouette when some shapes are marked `mono`: every add shape in drawing order, white into a mask
+ * (grown with round corners like the body) or black for a "hole" (grown only by the corner radius, so a ring of body
+ * stays around it); "hide" shapes are skipped. Cuts punch through last, as in the body.
+ */
+function monoSilhouette(shapes: readonly Shape[], grow: number, radius: number, fill: string, id: string, box: number): MarkSvg {
+  const grown = (shape: Shape, paint: string, by: number) =>
+    `<path d="${pathOf(shape)}" fill="${paint}"${by > 0 ? ` stroke="${paint}" stroke-width="${round(2 * by)}" stroke-linejoin="round"` : ""}/>`;
+  const layers = shapes.map((shape) => {
+    if (shape.op === "cut" || shape.mono === "hide") return "";
+    return shape.mono === "hole" ? grown(shape, "#000", radius) : grown(shape, "#fff", grow);
+  });
+  const cuts = shapes.filter((s) => s.op === "cut").map((s) => grown(s, "#000", 0));
+  const maskId = `${id}mono`;
+  return {
+    defs: `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}">${layers.join("")}${cuts.join("")}</mask>`,
+    body: `<rect x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}" fill="${fill}" mask="url(#${maskId})"/>`,
+  };
+}
+
 /** Light comes from the top, a little from the left. */
 const LIGHT = (() => {
   const x = -0.45, y = -0.89, l = Math.hypot(x, y);
@@ -210,10 +230,14 @@ function renderMark(mark: Mark, paint: MarkPaint, icon: Parameters<Style["render
       `<filter id="${id}${name}" filterUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}"><feGaussianBlur stdDeviation="${round(deviation)}"/></filter>`,
     );
 
-  // One color for the whole mark (templates, monochrome layers): the plain silhouette.
+  // One color for the whole mark (templates, monochrome layers): the silhouette, with the shapes marked `mono` knocked
+  // out or left out.
   if (paint.uniform) {
-    const silhouetteOnly = whole(0, paint.color); // pushes its defs first
-    return { defs: defs.join(""), body: silhouetteOnly };
+    if (!all.some((s) => s.mono)) {
+      const silhouetteOnly = whole(0, paint.color); // pushes its defs first
+      return { defs: defs.join(""), body: silhouetteOnly };
+    }
+    return monoSilhouette(all, grow, radius, paint.color, id, box);
   }
   const runs = runsOf(all, paint.color, settings.edge, accent);
 

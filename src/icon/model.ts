@@ -7,9 +7,18 @@ export type Dot = { x: number; y: number; r: number; color?: string };
 export type Grid = { pitch: number; slant: number; x: number; y: number };
 /**
  * An outline. `cut` shapes punch holes in the `add` shapes. An add shape may have its own `color` (#hex), and in the
- * emblem styles its own rim `edge`; without them it takes the mark's.
+ * emblem styles its own rim `edge`; without them it takes the mark's. `mono` says what the shape becomes in the
+ * one-color drawings (menu bar and tray glyphs, monochrome and tinted layers), see `Mono`.
  */
-export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; color?: string; edge?: string };
+export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; color?: string; edge?: string; mono?: Mono };
+
+/**
+ * One-color drawings fill every add shape solid by default, so detail drawn in another color disappears into the
+ * silhouette. "hole": the shape is knocked out of what is under it, in drawing order, so a later shape on top fills
+ * again (a speaker cone as a ring, a dust cap inside it). "hide": left out of one-color drawings.
+ */
+export const MONO = ["hole", "hide"] as const;
+export type Mono = (typeof MONO)[number];
 
 /** A mark: dots in a `box`-unit square. `dot` is the full dot diameter. */
 export type Mark = { box: number; grid: Grid; dot: number; dots: Dot[] };

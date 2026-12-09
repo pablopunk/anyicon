@@ -1,6 +1,6 @@
 /** "dotted": a mark made only of round dots on a grid. No outline, no fill between dots (rule 6). */
-import { round } from "../geometry";
-import { FINISHES, type Dot, type Mark } from "../model";
+import { insideShape, round, shapesForBox } from "../geometry";
+import { FINISHES, type Dot, type Icon, type Mark } from "../model";
 import type { MarkPaint, MarkSvg, Style } from "./index";
 
 type Painted = Dot & { opacity?: number };
@@ -27,10 +27,20 @@ export function dotsPath(dots: readonly Dot[]): string {
     .join("");
 }
 
+/**
+ * In one-color drawings, the dots under a shape marked `mono` (the last add shape over the dot decides) are left out:
+ * a hole in dots is simply no dots.
+ */
+function monoDots(mark: Mark, icon: Icon): readonly Dot[] {
+  if (!icon.shapes.some((s) => s.mono)) return mark.dots;
+  const adds = (mark.box === icon.box ? icon.shapes : shapesForBox(icon.shapes, icon.box, mark.box, icon.dot)).filter((s) => s.op === "add");
+  return mark.dots.filter((dot) => !adds.findLast((s) => insideShape(s, dot))?.mono);
+}
+
 /** Each color's dots are drawn with the finish in that color; the mark color is the default. */
-function renderMark(mark: Mark, paint: MarkPaint): MarkSvg {
+function renderMark(mark: Mark, paint: MarkPaint, icon: Icon): MarkSvg {
   const groups = new Map<string, Dot[]>();
-  for (const dot of mark.dots) {
+  for (const dot of paint.uniform ? monoDots(mark, icon) : mark.dots) {
     const color = paint.uniform ? paint.color : (dot.color ?? paint.color);
     groups.set(color, [...(groups.get(color) ?? []), dot]);
   }

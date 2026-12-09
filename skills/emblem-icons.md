@@ -77,8 +77,15 @@ A dark tile (`from`/`to` two dark tones of the same hue, `glow` slightly lighter
 
 ## 5. Finishes
 `gradient` (default), `glass` (adds a sheen on the top of the body), `glow` (a halo in the edge color behind the mark),
-`flat` (rim and body in solid color, no texture). Menu bar templates are always the plain silhouette.
+`flat` (rim and body in solid color, no texture). Menu bar templates are one color: the silhouette, see 6.
 
 ## 6. Small sizes
 The texture is dropped by itself when its dots would be under about a pixel, and the rim keeps at least a pixel. The
 silhouette must carry the mark at 16 px: check the menu bar preview. No small mark is needed.
+
+One-color drawings (menu bar and tray glyphs, Android monochrome, iOS tinted) fill every shape solid, so a part told
+apart only by its color vanishes into the silhouette. When that part is what makes the mark recognizable (a speaker's
+cones, a camera's lens, a face's eyes), mark it with `color_shape mono: "hole"`: it is knocked out, and a shape drawn
+after it on top fills again, so a cone with a cap reads as a ring with a dot. `mono: "hide"` leaves out decoration that
+only clutters the glyph. Keep the silhouette alone when it already reads. Check the menu bar preview at 16 px: a hole
+needs about a pixel of body around it, and a ring about a pixel of width, or they close up.

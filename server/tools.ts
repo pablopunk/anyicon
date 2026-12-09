@@ -27,7 +27,7 @@ import {
   type Step,
   traceCoverage,
 } from "../src/icon/geometry";
-import { emblemOf, FINISHES, hasMark, isEmblem, type Icon, isColor, type Mark, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
+import { emblemOf, FINISHES, hasMark, isEmblem, type Icon, isColor, type Mark, MONO, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
 import { IconDoc, LibraryDoc, plain } from "./docs";
 import { exportZipAsync } from "./export-pool";
@@ -156,7 +156,7 @@ function iconReport(icon: Icon, withDots: boolean): string {
   ];
   for (const shape of icon.shapes) {
     lines.push(
-      `shape ${shape.id} (${shape.op}${shape.color ? `, color ${shape.color}` : ""}${shape.edge ? `, edge ${shape.edge}` : ""}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
+      `shape ${shape.id} (${shape.op}${shape.color ? `, color ${shape.color}` : ""}${shape.edge ? `, edge ${shape.edge}` : ""}${shape.mono ? `, one-color: ${shape.mono}` : ""}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
     );
   }
   if (withDots) {
@@ -284,10 +284,18 @@ const ShapeColorParams = {
     }),
   ),
   edge: Type.Optional(Type.Union([Type.String(), Type.Null()], { description: "Emblem styles: this shape's own rim #hex color (null: derived from its color)." })),
+  mono: Type.Optional(
+    Type.Union([...MONO.map((m) => Type.Literal(m)), Type.Null()], {
+      description:
+        "What this add shape becomes in the one-color drawings (menu bar and tray glyphs, Android monochrome, iOS tinted), which otherwise fill every shape solid: 'hole' knocks it out of what is under it, in drawing order (a later shape on top fills again: a ring, a cap inside it); 'hide' leaves it out; null: solid again. Kept when the shape is replaced without it.",
+    }),
+  ),
 };
 
-function withShapeColors(shape: Shape, args: { color?: string | null; edge?: string | null }): Shape {
+function withShapeColors(shape: Shape, args: { color?: string | null; edge?: string | null; mono?: Shape["mono"] | null }): Shape {
   const next = { ...shape };
+  if (args.mono === null) delete next.mono;
+  else if (args.mono !== undefined) next.mono = args.mono;
   for (const key of ["color", "edge"] as const) {
     const value = args[key];
     if (value === undefined) continue;
@@ -296,12 +304,13 @@ function withShapeColors(shape: Shape, args: { color?: string | null; edge?: str
     else next[key] = value;
   }
   if (next.op === "cut" && (next.color || next.edge)) throw new Error("Cut shapes have no color.");
+  if (next.op === "cut" && next.mono) throw new Error("Cut shapes are already holes everywhere: mono is for add shapes.");
   return next;
 }
 
 const colorShape = tool(
   "color_shape",
-  "Give one add shape its own color (and, in the emblem styles, its own rim edge color), e.g. a gold star with purple trails. Works in every style: the emblem styles draw each color as its own lit body; in the dots style the dots inside the shape take the color (the last shape wins where shapes overlap). null returns the shape to the mark color.",
+  "Give one add shape its own color (and, in the emblem styles, its own rim edge color), e.g. a gold star with purple trails. Works in every style: the emblem styles draw each color as its own lit body; in the dots style the dots inside the shape take the color (the last shape wins where shapes overlap). null returns the shape to the mark color. mono sets what the shape becomes in the one-color drawings (menu bar, tray, monochrome): detail told apart only by color is lost there unless it is a 'hole'.",
   Type.Object({ id: Type.String(), ...ShapeColorParams }),
   async (args, api, context) => {
     const icon = await editIcon(api, context, (icon) => {
@@ -311,7 +320,7 @@ const colorShape = tool(
       return { ...icon, shapes, dots: shapeColors(icon.dots, shapes, args.id) };
     });
     const shape = icon.shapes.find((s) => s.id === args.id)!;
-    return done(icon, `Shape ${args.id}: ${shape.color ? `color ${shape.color}` : "the mark color"}${shape.edge ? `, edge ${shape.edge}` : ""}.`);
+    return done(icon, `Shape ${args.id}: ${shape.color ? `color ${shape.color}` : "the mark color"}${shape.edge ? `, edge ${shape.edge}` : ""}${shape.mono ? `, one-color: ${shape.mono}` : ""}.`);
   },
 );
 
@@ -349,7 +358,7 @@ const setShape = tool(
       id ||= `s${icon.shapes.length + 1}`;
       while (!args.id && icon.shapes.some((s) => s.id === id)) id = `s${Number(id.slice(1)) + 1}`;
       const old = icon.shapes.find((s) => s.id === id);
-      const shape = withShapeColors({ id, op: args.op ?? "add", corners, ...(old?.color && { color: old.color }), ...(old?.edge && { edge: old.edge }) }, args);
+      const shape = withShapeColors({ id, op: args.op ?? "add", corners, ...(old?.color && { color: old.color }), ...(old?.edge && { edge: old.edge }), ...(old?.mono && { mono: old.mono }) }, args);
       const shapes = icon.shapes.some((s) => s.id === id)
         ? icon.shapes.map((s) => (s.id === id ? shape : s))
         : [...icon.shapes, shape];
