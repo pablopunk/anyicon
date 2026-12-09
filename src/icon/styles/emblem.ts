@@ -52,13 +52,17 @@ function silhouette(shapes: readonly Shape[], grow: number, level: number, fill:
 function monoSilhouette(shapes: readonly Shape[], grow: number, radius: number, fill: string, id: string, box: number, seam: number): MarkSvg {
   const grown = (shape: Shape, paint: string, by: number) =>
     `<path d="${pathOf(shape)}" fill="${paint}"${by > 0 ? ` stroke="${paint}" stroke-width="${round(2 * by)}" stroke-linejoin="round"` : ""}/>`;
-  const layers = shapes.map((shape) => {
+  const layers = shapes.map((shape, i) => {
     if (shape.op === "cut" || shape.mono === "hide") return "";
-    return shape.mono === "hole" ? grown(shape, "#000", radius) : grown(shape, "#fff", grow);
+    // A solid in front of something cuts a gap around itself first, so separate pieces stay separate.
+    let gap = "";
+    if (shape.solid && i > 0 && shapes[i - 1]!.solid !== shape.solid)
+      gap = shapes.filter((s) => s.solid === shape.solid && s.mono !== "hide").map((s) => grown(s, "#000", grow + seam)).join("");
+    return gap + (shape.mono === "hole" ? grown(shape, "#000", radius) : grown(shape, "#fff", grow));
   });
   const cuts = shapes.filter((s) => s.op === "cut").map((s) => grown(s, "#000", 0));
   // A solid's seams as thin gaps, so its faces still read without their colors.
-  const seams = [...seamsOf(shapes.filter((s) => s.mono !== "hide"))].map((key) => `M${key.replace(" ", "L").replaceAll(",", " ")}`).join("");
+  const seams = seamPath(foldsOf(shapes.filter((s) => s.mono !== "hide")));
   if (seams) cuts.push(`<path d="${seams}" fill="none" stroke="#000" stroke-width="${round(seam)}" stroke-linecap="butt"/>`);
   const maskId = `${id}mono`;
   return {
@@ -172,6 +176,37 @@ function seamsOf(shapes: readonly Shape[]): Set<string> {
   }
   return seams;
 }
+
+/**
+ * The seams where a solid's faces fold (a block's top meeting its sides), not the ones inside a curved side, where a
+ * round outline's faces meet almost in line. At a seam's end, the faces' next edges run nearly opposite ways when the
+ * surface goes on smoothly.
+ */
+function foldsOf(shapes: readonly Shape[]): string[] {
+  const ends = new Map<string, Vec[]>();
+  for (const shape of shapes) {
+    if (shape.op !== "add" || !shape.solid) continue;
+    const c = shape.corners;
+    c.forEach((a, i) => {
+      const b = c[(i + 1) % c.length]!;
+      const key = edgeKey(a, b);
+      // The edge leaving the seam's first end (in key order) away from the seam.
+      const [first] = key.split(" ");
+      const atA = `${round(a.x, 2)},${round(a.y, 2)}` === first;
+      const from = atA ? a : b;
+      const next = atA ? c[(i - 1 + c.length) % c.length]! : c[(i + 2) % c.length]!;
+      const length = Math.hypot(next.x - from.x, next.y - from.y) || 1;
+      ends.set(key, [...(ends.get(key) ?? []), { x: (next.x - from.x) / length, y: (next.y - from.y) / length }]);
+    });
+  }
+  const seams = seamsOf(shapes);
+  return [...seams].filter((key) => {
+    const [p, q] = ends.get(key)!;
+    return !p || !q || p.x * q.x + p.y * q.y > -0.9;
+  });
+}
+
+const seamPath = (keys: Iterable<string>) => [...keys].map((key) => `M${key.replace(" ", "L").replaceAll(",", " ")}`).join("");
 
 type Tint = { color: string; opacity?: number };
 
@@ -349,7 +384,7 @@ function paintBody(run: Run, context: BodyContext): string {
     let fold = "";
     const width = Math.max(rim * 0.4, 0.8 / perUnit);
     if (rim > 0 && perUnit * box >= 48) {
-      const lines = [...seamsOf(run.shapes)].map((key) => `M${key.replace(" ", "L").replaceAll(",", " ")}`).join("");
+      const lines = seamPath(foldsOf(run.shapes));
       fold = `<path d="${lines}" fill="none" stroke="${mix(accent, "#ffffff", 0.3)}" stroke-opacity=".55" stroke-width="${round(width)}" stroke-linecap="round"/>`;
     }
     return `<g ${inside("f", rim)}>${spread.join("")}${faces.map((f) => `<path d="${f.d}" fill="${f.fill}"/>`).join("")}${fold}</g>`;

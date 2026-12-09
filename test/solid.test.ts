@@ -50,4 +50,13 @@ describe("solids", () => {
     expect(alpha(front.x, front.y + 4)).toBeLessThan(80);
     expect(alpha(front.x + 3, front.y + 3)).toBe(255);
   });
+
+  it("keep a curved side whole: no gaps inside a cylinder's side in one-color drawings", () => {
+    const size = 128;
+    const icon: Icon = { ...blankIcon("Coin"), style: "solid-emblem", shapes: solidFaces("c", ellipse(16, 14, 10, 5), 6, "#D9A066", "#FFF7D3") };
+    const { data } = svgPixels(iconSvg(icon, { size, shape: "none", color: "#000000", markScale: 1 }), size);
+    const alpha = (x: number, y: number) => data[(Math.round((y / 32) * size) * size + Math.round((x / 32) * size)) * 4 + 3]!;
+    // Across the side, below the top's front edge (y 19), every pixel stays solid.
+    for (let x = 8; x <= 24; x += 0.25) expect(alpha(x, 22)).toBe(255);
+  });
 });
