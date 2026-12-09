@@ -116,13 +116,21 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
       );
       inner.push(`<circle cx="50" cy="50" r="${round(tileSide * 0.44)}" fill="url(#${id}w)"/>`);
     }
-    if (tile.cornerDots && detail > 0) inner.push(cornerDots(tileX, tileSide, icon.colors.accent, detail));
+    const rimWidth = round(Math.max(0.8, size ? 100 / size : 0.8) * 1.2, 2);
+    if (tile.cornerDots && detail > 0) {
+      const dots = cornerDots(tileX, tileSide, icon.colors.accent, detail);
+      if (glassEdge) {
+        // Keep the dots off the glass rim: clip them to the tile shrunk past the rim's inner edge.
+        const gap = round(rimWidth * 1.5, 2);
+        defs.push(`<clipPath id="${id}d">${tileOutline(shape, round(tileX + gap, 2), round(tileSide - 2 * gap, 2))}</clipPath>`);
+        inner.push(`<g clip-path="url(#${id}d)">${dots}</g>`);
+      } else inner.push(dots);
+    }
     parts.push(`<g clip-path="url(#${id}c)">${inner.join("")}</g>`);
     if (glassEdge) {
       defs.push(
         `<linearGradient id="${id}m" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${icon.colors.accent}" stop-opacity=".55"/><stop offset=".4" stop-color="${icon.colors.accent}" stop-opacity=".18"/><stop offset=".65" stop-color="${icon.colors.accent}" stop-opacity=".06"/><stop offset="1" stop-color="${icon.colors.accent}" stop-opacity=".35"/></linearGradient>`,
       );
-      const rimWidth = round(Math.max(0.8, size ? 100 / size : 0.8) * 1.2, 2);
       const r = rimWidth / 2;
       rim = `<g fill="none" stroke="url(#${id}m)" stroke-width="${rimWidth}">${tileOutline(shape, round(tileX + r, 2), round(tileSide - rimWidth, 2))}</g>`;
     }
