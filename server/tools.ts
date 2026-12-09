@@ -911,6 +911,7 @@ How to work:
 - After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.
 - Name the icon early (rename).
 - Colors: set_colors sets the mark color; color_shape gives a shape its own color in every style (a gold star with purple trails); paint_dots gives any set of dots its own color (a disc, a ring, a region). Multicolor marks are fine in every style.
+- Images the user attaches are references (a sketch, a logo, a screenshot, a mood): take shape, proportions and colors from them, rebuild the mark with your tools, and compare your previews against them.
 - Before telling the user something can't be done, check your tools again. If it truly can't, do the closest thing and say what's missing.
 - Keep replies short: what you changed and what you saw. Don't dump coordinates unless asked.`;
 

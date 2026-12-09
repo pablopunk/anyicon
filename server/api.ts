@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { WatchHandle } from "@earendil-works/pi-durable";
 import type { WebSocket } from "ws";
@@ -23,9 +24,17 @@ type Deps = {
   analytics?: Analytics;
 };
 
+/** Big enough for a message with a few attached images (the browser shrinks them first). */
+const MAX_BODY = 24 * 1024 * 1024;
+
 async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
+  let size = 0;
+  for await (const chunk of request) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY) throw new HttpError(413, "That message is too large.");
+    chunks.push(chunk as Buffer);
+  }
   const text = Buffer.concat(chunks).toString("utf8");
   return text ? (JSON.parse(text) as Record<string, unknown>) : {};
 }
@@ -45,6 +54,25 @@ const TYPES: Record<string, string> = {
   ".webmanifest": "application/manifest+json",
   ".woff2": "font/woff2",
 };
+
+export const MAX_IMAGES = 4;
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+/** Base64 characters per image: about 5 MB of image. */
+const MAX_IMAGE_CHARS = 7_000_000;
+
+/** Images attached to a message, as the model reads them: a few, of common types, base64 without a data: prefix. */
+export function readImages(value: unknown): ImageContent[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new HttpError(400, "Invalid images.");
+  if (value.length > MAX_IMAGES) throw new HttpError(400, `Attach at most ${MAX_IMAGES} images.`);
+  return value.map((item) => {
+    const { data, mimeType } = (item ?? {}) as { data?: unknown; mimeType?: unknown };
+    if (typeof mimeType !== "string" || !IMAGE_TYPES.has(mimeType)) throw new HttpError(400, "Images must be PNG, JPEG, WebP or GIF.");
+    if (typeof data !== "string" || !data || data.length > MAX_IMAGE_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
+      throw new HttpError(400, "An image is too large or unreadable.");
+    return { type: "image" as const, data, mimeType };
+  });
+}
 
 export function createApi(deps: Deps) {
   const { icons, models, users, shared } = deps;
@@ -128,10 +156,11 @@ export function createApi(deps: Deps) {
     if (action === "icon" && method === "GET") return send(response, 200, await icons.icon(id));
     if (action === "snapshot" && method === "GET") return send(response, 200, await icons.snapshot(id));
     if (action === "messages" && method === "POST") {
-      const { text, requestId } = (await body(request)) as { text?: string; requestId?: string };
-      if (!text?.trim()) throw new HttpError(400, "Empty message.");
-      await icons.send((await agentOf(user)).agent, id, text, requestId ?? randomUUID());
-      track("message sent", "/icon", { chars: text.trim().length });
+      const { text = "", requestId, images: raw } = (await body(request)) as { text?: string; requestId?: string; images?: unknown };
+      const images = readImages(raw);
+      if (typeof text !== "string" || (!text.trim() && images.length === 0)) throw new HttpError(400, "Empty message.");
+      await icons.send((await agentOf(user)).agent, id, text.trim(), requestId ?? randomUUID(), images);
+      track("message sent", "/icon", { chars: text.trim().length, images: images.length });
       return send(response, 200, { ok: true });
     }
     if (action === "stop" && method === "POST") {

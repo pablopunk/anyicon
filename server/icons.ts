@@ -1,4 +1,5 @@
 /** Conversations as icons: create, fork into variants, send, stop, delete. The only module besides `harness.ts` that talks to Pi Durable. */
+import type { ImageContent } from "@earendil-works/pi-ai";
 import type { Conversation, ConversationId, Cursor, EntryId, Harness } from "@earendil-works/pi-durable";
 import { blankIcon } from "../src/icon/model";
 import { STYLES } from "../src/icon/styles/index";
@@ -120,7 +121,7 @@ export function createIcons(harness: Harness) {
     },
 
     /** Runs on the sender's model and sign-in: whoever writes next pays for the turn. */
-    async send(wanted: Agent, id: number, text: string, requestId: string): Promise<void> {
+    async send(wanted: Agent, id: number, text: string, requestId: string, images: ImageContent[] = []): Promise<void> {
       const target = await conversation(id);
       const current = await target.agent(BACKGROUND);
       if (
@@ -129,7 +130,8 @@ export function createIcons(harness: Harness) {
         current.thinkingLevel !== wanted.thinkingLevel
       )
         await target.configure(wanted, BACKGROUND);
-      await target.submit({ type: "input", content: text, requestId }, BACKGROUND);
+      const content = images.length ? [...(text ? [{ type: "text" as const, text }] : []), ...images] : text;
+      await target.submit({ type: "input", content, requestId }, BACKGROUND);
     },
 
     async stop(id: number): Promise<void> {

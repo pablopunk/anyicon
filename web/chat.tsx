@@ -1,6 +1,18 @@
 import type { EntryRecord } from "@earendil-works/pi-durable";
-import { ArrowUpIcon, ChevronRightIcon, GitBranchIcon, SparklesIcon, SquareIcon, TriangleAlertIcon } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUpIcon, ChevronRightIcon, GitBranchIcon, ImagePlusIcon, SparklesIcon, SquareIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import {
+  type ClipboardEvent,
+  type Dispatch,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -17,6 +29,7 @@ import {
 } from "@/components/ui/message-scroller";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { type Attachment, dataUrl, imageFiles, MAX_IMAGES, readImage } from "./images";
 import { api, type LiveState } from "./live";
 import { Markdown } from "./markdown";
 
@@ -155,13 +168,24 @@ function readableError(text: string): string {
   }
 }
 
-function UserMessage({ text, pending = false }: { text: string; pending?: boolean }) {
+function UserMessage({ text, images = [], pending = false }: { text: string; images?: Attachment[]; pending?: boolean }) {
   return (
     <Message align="end">
-      <MessageContent>
-        <Bubble variant="tinted" align="end" className={cn(pending && "opacity-60")}>
-          <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 text-[0.9375rem] whitespace-pre-wrap">{text}</BubbleContent>
-        </Bubble>
+      <MessageContent className={cn("gap-1.5", pending && "opacity-60")}>
+        {images.length > 0 && (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {images.map((image, i) => (
+              <a key={i} href={dataUrl(image)} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border bg-card transition-transform hover:scale-[1.02]">
+                <img alt={`Attached image ${i + 1}`} className="h-28 w-auto max-w-56 object-cover" src={dataUrl(image)} />
+              </a>
+            ))}
+          </div>
+        )}
+        {text && (
+          <Bubble variant="tinted" align="end">
+            <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 text-[0.9375rem] whitespace-pre-wrap">{text}</BubbleContent>
+          </Bubble>
+        )}
       </MessageContent>
     </Message>
   );
@@ -173,7 +197,12 @@ function Entry({ entry, onBranch, last }: {
   last: boolean;
 }) {
   const message = entry.model?.[0] as Message | undefined;
-  if (entry.kind === "pi.user") return <UserMessage text={partsOf(message).map((p) => p.text ?? "").join("\n")} />;
+  if (entry.kind === "pi.user") {
+    const parts = partsOf(message);
+    const text = parts.filter((p) => p.type === "text").map((p) => p.text ?? "").join("\n");
+    const images = parts.filter((p) => p.type === "image" && p.data && p.mimeType).map((p) => ({ data: p.data!, mimeType: p.mimeType! }));
+    return <UserMessage text={text} images={images} />;
+  }
   if (entry.kind === "pi.assistant") {
     const parts = partsOf(message);
     const text = parts.filter((p) => p.type === "text").map((p) => p.text).join("\n").trim();
@@ -222,7 +251,7 @@ function Entry({ entry, onBranch, last }: {
   return null;
 }
 
-/** The one input surface: grows with the text, Enter sends, Shift+Enter breaks the line. */
+/** The one input surface: grows with the text, Enter sends, Shift+Enter breaks the line. Images attach by button, paste or drop. */
 export function Composer({
   onSend,
   onStop,
@@ -232,22 +261,63 @@ export function Composer({
   autoFocus = !matchMedia("(pointer: coarse)").matches,
   draft,
   setDraft,
+  images = [],
+  setImages,
   accessory,
 }: {
   /** Controls at the start of the composer's footer, in place of the key hints. */
   accessory?: ReactNode;
-  onSend: (text: string) => void;
+  onSend: (text: string, images: Attachment[]) => void;
   onStop?: () => void;
   busy?: boolean;
   placeholder: string;
   autoFocus?: boolean;
   draft: string;
   setDraft: (text: string) => void;
+  /** Attached images; without setImages the composer takes text only. */
+  images?: Attachment[];
+  setImages?: Dispatch<SetStateAction<Attachment[]>>;
 }) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const canSend = draft.trim() !== "" || images.length > 0;
   const send = (event?: FormEvent) => {
     event?.preventDefault();
-    const text = draft.trim();
-    if (text) onSend(text);
+    if (canSend) onSend(draft.trim(), images);
+  };
+  const attach = async (files: File[]) => {
+    if (!setImages || files.length === 0) return;
+    setAttachError(null);
+    const room = MAX_IMAGES - images.length;
+    if (files.length > room) setAttachError(`Up to ${MAX_IMAGES} images per message.`);
+    try {
+      const read = await Promise.all(files.slice(0, Math.max(0, room)).map(readImage));
+      setImages((current) => [...current, ...read].slice(0, MAX_IMAGES));
+    } catch (e) {
+      setAttachError((e as Error).message);
+    }
+  };
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = imageFiles(event.clipboardData.files);
+    if (!setImages || files.length === 0) return;
+    event.preventDefault();
+    void attach(files);
+  };
+  const dragsFiles = (event: DragEvent) => !!setImages && event.dataTransfer.types.includes("Files");
+  const onDragOver = (event: DragEvent<HTMLFormElement>) => {
+    if (!dragsFiles(event)) return;
+    event.preventDefault();
+    setDragging(true);
+  };
+  const onDragLeave = (event: DragEvent<HTMLFormElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+  };
+  const onDrop = (event: DragEvent<HTMLFormElement>) => {
+    if (!dragsFiles(event)) return;
+    event.preventDefault();
+    setDragging(false);
+    void attach(imageFiles(event.dataTransfer.files));
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -258,12 +328,38 @@ export function Composer({
   return (
     <form
       onSubmit={send}
-      className="rounded-2xl border bg-card shadow-[0_1px_0_0_var(--border),0_12px_32px_-16px_oklch(0.3_0.1_300/0.25)] transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-4 focus-within:ring-ring/10"
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={cn(
+        "rounded-2xl border bg-card shadow-[0_1px_0_0_var(--border),0_12px_32px_-16px_oklch(0.3_0.1_300/0.25)] transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-4 focus-within:ring-ring/10",
+        dragging && "border-ring ring-4 ring-ring/20",
+      )}
     >
+      {images.length > 0 && (
+        <div className="flex flex-wrap gap-2 px-3 pt-3">
+          {images.map((image, i) => (
+            <div key={i} className="relative">
+              <img src={dataUrl(image)} alt={`Attached image ${i + 1}`} className="size-16 rounded-lg border object-cover" />
+              <button
+                type="button"
+                onClick={() => setImages?.((current) => current.filter((_, j) => j !== i))}
+                className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+                title="Remove image"
+                aria-label={`Remove image ${i + 1}`}
+              >
+                <XIcon className="size-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {attachError && <p className="px-4 pt-2 text-destructive text-xs">{attachError}</p>}
       <Textarea
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={onKey}
+        onPaste={onPaste}
         placeholder={placeholder}
         autoFocus={autoFocus}
         rows={1}
@@ -276,12 +372,39 @@ export function Composer({
           </span>
         )}
         <div className="ml-auto flex items-center gap-1.5">
+          {setImages && (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  void attach(imageFiles(e.target.files));
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="rounded-full text-muted-foreground"
+                onClick={() => fileInput.current?.click()}
+                disabled={images.length >= MAX_IMAGES}
+                title="Attach images (or paste, or drop them here)"
+                aria-label="Attach images"
+              >
+                <ImagePlusIcon />
+              </Button>
+            </>
+          )}
           {busy && onStop && (
             <Button type="button" variant="secondary" size="icon-sm" className="rounded-full" onClick={onStop} title="Stop" aria-label="Stop">
               <SquareIcon className="size-3 fill-current" />
             </Button>
           )}
-          <Button type="submit" size="icon-sm" className="rounded-full" disabled={!draft.trim()} title="Send" aria-label="Send">
+          <Button type="submit" size="icon-sm" className="rounded-full" disabled={!canSend} title="Send" aria-label="Send">
             <ArrowUpIcon />
           </Button>
         </div>
@@ -309,7 +432,8 @@ type ChatProps = {
 
 export function Chat({ id, live, onBranch }: ChatProps) {
   const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState<string[]>([]);
+  const [images, setImages] = useState<Attachment[]>([]);
+  const [pending, setPending] = useState<{ text: string; images: Attachment[] }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const view = live.view;
   const liveDoc = view?.docs["pi.live"] as
@@ -322,16 +446,19 @@ export function Chat({ id, live, onBranch }: ChatProps) {
 
   useEffect(() => setPending([]), [users, id]);
 
-  async function send(text: string) {
+  async function send(text: string, attached: Attachment[] = []) {
+    const message = { text, images: attached };
     setDraft("");
+    setImages([]);
     setError(null);
-    setPending((list) => [...list, text]);
+    setPending((list) => [...list, message]);
     try {
-      await api(`/api/icons/${id}/messages`, "POST", { text, requestId: crypto.randomUUID() });
+      await api(`/api/icons/${id}/messages`, "POST", { text, images: attached, requestId: crypto.randomUUID() });
     } catch (e) {
       setError((e as Error).message);
-      setPending((list) => list.filter((item) => item !== text));
+      setPending((list) => list.filter((item) => item !== message));
       setDraft(text);
+      setImages(attached);
     }
   }
 
@@ -380,9 +507,9 @@ export function Chat({ id, live, onBranch }: ChatProps) {
                   />}
                 </MessageScrollerItem>
               ))}
-              {pending.map((text, i) => (
+              {pending.map((message, i) => (
                 <MessageScrollerItem key={`pending-${i}`}>
-                  <UserMessage text={text} pending />
+                  <UserMessage text={message.text} images={message.images} pending />
                 </MessageScrollerItem>
               ))}
               {busy && (
@@ -411,7 +538,9 @@ export function Chat({ id, live, onBranch }: ChatProps) {
         <Composer
           draft={draft}
           setDraft={setDraft}
-          onSend={(text) => void send(text)}
+          images={images}
+          setImages={setImages}
+          onSend={(text, attached) => void send(text, attached)}
           onStop={() => void api(`/api/icons/${id}/stop`, "POST")}
           busy={busy}
           placeholder={busy ? "Steer or add to the request…" : "Describe the icon or what to change…"}

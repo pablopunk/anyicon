@@ -9,6 +9,7 @@ import { hasMark } from "../src/icon/model";
 import { boltThumbnail } from "../src/icon/samples";
 import { STYLES } from "../src/icon/styles/index";
 import { Chat, Composer, STARTERS } from "./chat";
+import type { Attachment } from "./images";
 import { api, type LiveState, openIcon, prefetch, reportPage, useLive } from "./live";
 import { IconImage, Preview } from "./preview";
 import { Settings, useSettings } from "./settings";
@@ -208,8 +209,9 @@ function StylePicker({ style, onPick }: { style: string; onPick: (style: string)
 }
 
 /** No icon open: the brand, one input with the style picker, and starters. Sending makes the icon and its first message at once. */
-function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text: string | undefined, style: string) => void }) {
+function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text: string | undefined, style: string, images?: Attachment[]) => void }) {
   const [draft, setDraft] = useState("");
+  const [images, setImages] = useState<Attachment[]>([]);
   const [style, pick] = usePickedStyle();
   return (
     <main className="welcome stage-surface flex min-h-0 flex-1 overflow-y-auto p-8 max-md:px-4 max-md:py-6">
@@ -229,7 +231,9 @@ function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text:
           <Composer
             draft={draft}
             setDraft={setDraft}
-            onSend={(text) => onStart(text, style)}
+            images={images}
+            setImages={setImages}
+            onSend={(text, attached) => onStart(text, style, attached)}
             placeholder="A lightning bolt for a menu bar app…"
             accessory={<StylePicker style={style} onPick={pick} />}
           />
@@ -274,10 +278,10 @@ function App() {
     setError(null);
     work().catch((e: Error) => setError(e.message));
   };
-  const start = (text?: string, style = "") =>
+  const start = (text?: string, style = "", images: Attachment[] = []) =>
     run(async () => {
       const created = (await api<{ id: number }>("/api/icons", "POST", style ? { style } : undefined)).id;
-      if (text) await api(`/api/icons/${created}/messages`, "POST", { text, requestId: crypto.randomUUID() });
+      if (text || images.length) await api(`/api/icons/${created}/messages`, "POST", { text, images, requestId: crypto.randomUUID() });
       go(created);
     })();
   const variant = (of: number, entryId?: number) =>
