@@ -89,3 +89,17 @@ cones, a camera's lens, a face's eyes), mark it with `color_shape mono: "hole"`:
 after it on top fills again, so a cone with a cap reads as a ring with a dot. `mono: "hide"` leaves out decoration that
 only clutters the glyph. Keep the silhouette alone when it already reads. Check the menu bar preview at 16 px: a hole
 needs about a pixel of body around it, and a ring about a pixel of width, or they close up.
+
+## 7. Depth: solids, not hand-drawn faces
+Faces drawn as separate shapes each get their own rim and rounded corners, so a box falls apart into flat tiles. For
+anything with volume (isometric blocks, boards, steps, books, coins, cylinders) use `add_solid`: give the top (`iso`
+for an isometric rectangle, `ellipse` for a cylinder, or `corners`) and a `height`, and it adds the top and the sides
+that face the viewer as one solid. The solid is one body with one rim; the faces meet at sharp seams with a thin lit
+fold, the top catches the light and the right sides fall into shade. In one-color drawings the seams become thin gaps,
+so the glyph still reads as a solid.
+
+- Keep one viewing angle for every solid in the icon (the default 30° is isometric); mixing angles breaks the space.
+- Stacking is drawing order: add the solids at the back (higher up the screen) first, then the ones in front.
+- A thick slab reads better than a thin one at small sizes: a height of at least 2.5 units in a 32-unit box.
+- Leave about a rim's width between separate solids, or let them overlap clearly; touching edges merge into one blob.
+- Recolor a face with `color_shape` (`<id>.top`, `<id>.side1`…); remove a whole solid with `remove_shape <id>`.

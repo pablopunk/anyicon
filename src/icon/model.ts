@@ -8,9 +8,11 @@ export type Grid = { pitch: number; slant: number; x: number; y: number };
 /**
  * An outline. `cut` shapes punch holes in the `add` shapes. An add shape may have its own `color` (#hex), and in the
  * emblem styles its own rim `edge`; without them it takes the mark's. `mono` says what the shape becomes in the
- * one-color drawings (menu bar and tray glyphs, monochrome and tinted layers), see `Mono`.
+ * one-color drawings (menu bar and tray glyphs, monochrome and tinted layers), see `Mono`. Consecutive add shapes with
+ * the same `solid` are the faces of one solid (a block's top and sides): in the emblem styles they are one body with
+ * one rim around them all, and each face keeps its own color up to sharp seams.
  */
-export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; color?: string; edge?: string; mono?: Mono };
+export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; color?: string; edge?: string; mono?: Mono; solid?: string };
 
 /**
  * One-color drawings fill every add shape solid by default, so detail drawn in another color disappears into the

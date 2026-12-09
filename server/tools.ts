@@ -27,6 +27,7 @@ import {
   type Step,
   traceCoverage,
 } from "../src/icon/geometry";
+import { isoRect, solidFaces } from "../src/icon/solid";
 import { emblemOf, FINISHES, hasMark, isEmblem, type Icon, isColor, type Mark, MONO, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
 import { IconDoc, LibraryDoc, plain } from "./docs";
@@ -156,7 +157,7 @@ function iconReport(icon: Icon, withDots: boolean): string {
   ];
   for (const shape of icon.shapes) {
     lines.push(
-      `shape ${shape.id} (${shape.op}${shape.color ? `, color ${shape.color}` : ""}${shape.edge ? `, edge ${shape.edge}` : ""}${shape.mono ? `, one-color: ${shape.mono}` : ""}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
+      `shape ${shape.id} (${shape.op}${shape.color ? `, color ${shape.color}` : ""}${shape.edge ? `, edge ${shape.edge}` : ""}${shape.mono ? `, one-color: ${shape.mono}` : ""}${shape.solid ? `, face of solid ${shape.solid}` : ""}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
     );
   }
   if (withDots) {
@@ -358,7 +359,7 @@ const setShape = tool(
       id ||= `s${icon.shapes.length + 1}`;
       while (!args.id && icon.shapes.some((s) => s.id === id)) id = `s${Number(id.slice(1)) + 1}`;
       const old = icon.shapes.find((s) => s.id === id);
-      const shape = withShapeColors({ id, op: args.op ?? "add", corners, ...(old?.color && { color: old.color }), ...(old?.edge && { edge: old.edge }), ...(old?.mono && { mono: old.mono }) }, args);
+      const shape = withShapeColors({ id, op: args.op ?? "add", corners, ...(old?.color && { color: old.color }), ...(old?.edge && { edge: old.edge }), ...(old?.mono && { mono: old.mono }), ...(old?.solid && { solid: old.solid }) }, args);
       const shapes = icon.shapes.some((s) => s.id === id)
         ? icon.shapes.map((s) => (s.id === id ? shape : s))
         : [...icon.shapes, shape];
@@ -373,14 +374,62 @@ const setShape = tool(
   },
 );
 
+const addSolid = tool(
+  "add_solid",
+  [
+    "Add a 3D-looking solid: a top face pushed down by `height`, drawn as its top plus the sides that face the viewer.",
+    "The faces share a `solid` id, so the emblem styles draw them as one body with one rim and sharp seams, the top lit, the left sides a little darker, the right sides darkest. Use it for isometric blocks, boards, steps, coins and cylinders instead of hand-drawn faces.",
+    "Give one top: iso {cx, cy, width, depth, angle?} (an isometric rectangle centered on cx, cy; width runs down-right, depth down-left, at angle degrees below horizontal, default 30), ellipse {cx,cy,rx,ry} (a cylinder or coin), or corners.",
+    "Faces are shapes `<id>.top`, `<id>.side1`…; recolor them with color_shape, remove them all with remove_shape id. Drawing order is stacking order: add back solids first.",
+  ].join(" "),
+  Type.Object({
+    id: Type.Optional(Type.String({ description: "Solid id; reusing one replaces that solid. Default: a new id." })),
+    iso: Type.Optional(
+      Type.Object({ cx: Type.Number(), cy: Type.Number(), width: Type.Number({ minimum: 0.1 }), depth: Type.Number({ minimum: 0.1 }), angle: Type.Optional(Type.Number({ minimum: 5, maximum: 60 })) }),
+    ),
+    ellipse: Type.Optional(Type.Object({ cx: Type.Number(), cy: Type.Number(), rx: Type.Number(), ry: Type.Number() })),
+    corners: Type.Optional(Type.Array(P, { minItems: 3 })),
+    height: Type.Number({ minimum: 0.1, description: "How far the sides drop below the top, in mark units." }),
+    color: Type.Optional(Type.String({ description: "Base #hex color; the faces are shaded from it. Default the mark color." })),
+    shading: Type.Optional(Type.Number({ minimum: 0, maximum: 1, description: "How much darker the sides get, 0–1. Default 0.6." })),
+    fill: Type.Optional(Type.Boolean({ description: "Refill all shapes with dots now. Default true." })),
+  }),
+  async (args, api, context) => {
+    let top: Point[];
+    if (args.iso) top = isoRect(args.iso.cx, args.iso.cy, args.iso.width, args.iso.depth, args.iso.angle);
+else if (args.ellipse) top = ellipse(args.ellipse.cx, args.ellipse.cy, args.ellipse.rx, args.ellipse.ry);
+    else if (args.corners) top = args.corners;
+    else throw new Error("Give iso, ellipse or corners for the top.");
+    if (args.color !== undefined && !isColor(args.color)) throw new Error("color must be a #hex color.");
+    let id = args.id ?? "";
+    const icon = await editIcon(api, context, (icon) => {
+      if (!id) {
+        let n = 1;
+        while (icon.shapes.some((s) => s.solid === `b${n}` || s.id === `b${n}`)) n++;
+        id = `b${n}`;
+      }
+      const faces = solidFaces(id, top, args.height, args.color ?? icon.colors.mark, icon.colors.accent, args.shading ?? 0.6);
+      // Replace in place, so the solid keeps its place in the stacking order.
+      const at = icon.shapes.findIndex((s) => s.solid === id);
+      const rest = icon.shapes.filter((s) => s.solid !== id);
+      const shapes = at < 0 ? [...rest, ...faces] : [...rest.slice(0, at), ...faces, ...rest.slice(at)];
+      const next = { ...icon, shapes, angles: args.ellipse ? icon.angles : rememberAngles(icon, top) };
+      return args.fill === false ? next : { ...next, dots: fillShapes(next, shapes) };
+    });
+    const faces = icon.shapes.filter((s) => s.solid === id);
+    return done(icon, `Solid ${id}: ${faces.map((f) => f.id).join(", ")}; top corners ${faces[0]!.corners.length > 8 ? `${faces[0]!.corners.length} points` : faces[0]!.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}.`);
+  },
+);
+
 const removeShape = tool(
   "remove_shape",
-  "Remove a shape by id and refill the remaining shapes (unless fill is false).",
+  "Remove a shape by id (or every face of a solid by its solid id) and refill the remaining shapes (unless fill is false).",
   Type.Object({ id: Type.String(), fill: Type.Optional(Type.Boolean()) }),
   async (args, api, context) => {
     const icon = await editIcon(api, context, (icon) => {
-      if (!icon.shapes.some((s) => s.id === args.id)) throw new Error(`No shape ${args.id}.`);
-      const shapes = icon.shapes.filter((s) => s.id !== args.id);
+      const gone = (s: Shape) => s.id === args.id || s.solid === args.id;
+      if (!icon.shapes.some(gone)) throw new Error(`No shape ${args.id}.`);
+      const shapes = icon.shapes.filter((s) => !gone(s));
       return { ...icon, shapes, dots: args.fill === false ? icon.dots : fillShapes(icon, shapes) };
     });
     return done(icon, `Removed shape ${args.id}.`);
@@ -852,6 +901,7 @@ How to work:
 - Style: if the user picked one when starting (get_icon says so), keep it unless they ask for another. Otherwise choose the style that fits the request with set_style before designing. Switch styles whenever the user asks.
 - Read the skill of the icon's style before the first design step (read_skill), and follow its rules.
 - Build marks from straight-edged outlines (set_shape) with measured edge angles. In the dotted style the fill then places the dots and hand edits come after; in the emblem style the outlines are the mark.
+- Volume (isometric blocks, boards, coins, cylinders): add_solid, never faces drawn as separate shapes; they each get their own rim and fall apart into flat tiles.
 - After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.
 - Name the icon early (rename).
 - Colors: set_colors sets the mark color; color_shape gives a shape its own color in every style (a gold star with purple trails); paint_dots gives any set of dots its own color (a disc, a ring, a region). Multicolor marks are fine in every style.
@@ -870,6 +920,7 @@ export const iconExtension = defineExtension({
     setStyle,
     setGrid,
     setShape,
+    addSolid,
     colorShape,
     removeShape,
     fill,

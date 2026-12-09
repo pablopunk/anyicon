@@ -20,6 +20,13 @@ export function mix(a: string, b: string, t: number): string {
   return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** Relative luminance of a #hex color, 0–1. */
+function luminance(hex: string): number {
+  const h = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, "$&$&").slice(1) : hex.slice(1, 7);
+  const [r, g, b] = [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
 const pathOf = (shape: Shape) => `M${shape.corners.map((c) => `${round(c.x)} ${round(c.y)}`).join("L")}Z`;
 
 /** The silhouette at `level`: SVG drawing `fill` inside it, as plain paths (no cuts) or through a mask. */
@@ -42,7 +49,7 @@ function silhouette(shapes: readonly Shape[], grow: number, level: number, fill:
  * (grown with round corners like the body) or black for a "hole" (grown only by the corner radius, so a ring of body
  * stays around it); "hide" shapes are skipped. Cuts punch through last, as in the body.
  */
-function monoSilhouette(shapes: readonly Shape[], grow: number, radius: number, fill: string, id: string, box: number): MarkSvg {
+function monoSilhouette(shapes: readonly Shape[], grow: number, radius: number, fill: string, id: string, box: number, seam: number): MarkSvg {
   const grown = (shape: Shape, paint: string, by: number) =>
     `<path d="${pathOf(shape)}" fill="${paint}"${by > 0 ? ` stroke="${paint}" stroke-width="${round(2 * by)}" stroke-linejoin="round"` : ""}/>`;
   const layers = shapes.map((shape) => {
@@ -50,6 +57,9 @@ function monoSilhouette(shapes: readonly Shape[], grow: number, radius: number, 
     return shape.mono === "hole" ? grown(shape, "#000", radius) : grown(shape, "#fff", grow);
   });
   const cuts = shapes.filter((s) => s.op === "cut").map((s) => grown(s, "#000", 0));
+  // A solid's seams as thin gaps, so its faces still read without their colors.
+  const seams = [...seamsOf(shapes.filter((s) => s.mono !== "hide"))].map((key) => `M${key.replace(" ", "L").replaceAll(",", " ")}`).join("");
+  if (seams) cuts.push(`<path d="${seams}" fill="none" stroke="#000" stroke-width="${round(seam)}" stroke-linecap="butt"/>`);
   const maskId = `${id}mono`;
   return {
     defs: `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}">${layers.join("")}${cuts.join("")}</mask>`,
@@ -82,6 +92,8 @@ const plus = (p: Vec, n: Vec, d: number): Vec => ({ x: p.x + n.x * d, y: p.y + n
 function facets(shapes: readonly Shape[], inner: number, outer: number): Piece[] {
   const pieces: Piece[] = [];
   const BLEND = 1.6;
+  // Seams between the faces of a solid are inside the body: no band along them, nor around their ends.
+  const seams = seamsOf(shapes);
   for (const shape of shapes) {
     const c = shape.corners;
     let area = 0;
@@ -110,7 +122,9 @@ function facets(shapes: readonly Shape[], inner: number, outer: number): Piece[]
       const along = corner.bisector.x * n.x + corner.bisector.y * n.y;
       return plus(corner.at, corner.bisector, d / Math.max(along, 0.2));
     };
+    const seam = edges.map((edge) => seams.has(edgeKey(edge.a, edge.b)));
     edges.forEach((edge, i) => {
+      if (seam[i]) return;
       const before = corners[(i - 1 + edges.length) % edges.length]!;
       const after = corners[i]!;
       const light = facing(edge.n);
@@ -122,7 +136,8 @@ function facets(shapes: readonly Shape[], inner: number, outer: number): Piece[]
       if (!after.convex) stops.push([1 - share, light], [1, middle(after)]);
       pieces.push({ points, light, ...(stops.length && { blend: { from: edge.a, to: edge.b, stops } }) });
     });
-    for (const corner of corners) {
+    for (const [i, corner] of corners.entries()) {
+      if (seam[i] || seam[(i + 1) % corners.length]) continue;
       const radius = corner.convex ? outer : -inner;
       if (radius <= 0) continue;
       const start = Math.atan2(corner.from.y, corner.from.x);
@@ -138,6 +153,24 @@ function facets(shapes: readonly Shape[], inner: number, outer: number): Piece[]
     }
   }
   return pieces.sort((a, b) => a.light - b.light);
+}
+
+const edgeKey = (a: Vec, b: Vec) => [`${round(a.x, 2)},${round(a.y, 2)}`, `${round(b.x, 2)},${round(b.y, 2)}`].sort().join(" ");
+
+/** Edges that two add shapes of the same solid share. */
+function seamsOf(shapes: readonly Shape[]): Set<string> {
+  const seen = new Map<string, string>();
+  const seams = new Set<string>();
+  for (const shape of shapes) {
+    if (shape.op !== "add" || !shape.solid) continue;
+    shape.corners.forEach((a, i) => {
+      const key = edgeKey(a, shape.corners[(i + 1) % shape.corners.length]!);
+      const owner = seen.get(key);
+      if (owner === shape.solid) seams.add(key);
+      else seen.set(key, shape.solid!);
+    });
+  }
+  return seams;
 }
 
 type Tint = { color: string; opacity?: number };
@@ -188,10 +221,13 @@ function texture(shapes: readonly Shape[], grow: number, pitch: number, share: n
   return dots.join("");
 }
 
-/** A run of shapes painted as one body: consecutive add shapes of the same colors, with every cut. */
-type Run = { shapes: Shape[]; color: string; edge: string };
+/**
+ * A run of shapes painted as one body: consecutive add shapes of the same colors, with every cut. A solid's faces are
+ * one run too, and `faces` then gives each face its color.
+ */
+type Run = { shapes: Shape[]; color: string; edge: string; solid?: string; faces?: { shape: Shape; color: string }[] };
 
-/** Splits the shapes into runs by color, in drawing order, so a later shape stays on top of an earlier one. */
+/** Splits the shapes into runs by color (or solid), in drawing order, so a later shape stays on top of an earlier one. */
 function runsOf(shapes: readonly Shape[], color: string, edge: string, accent: string): Run[] {
   const cuts = shapes.filter((s) => s.op === "cut");
   const runs: Run[] = [];
@@ -201,8 +237,13 @@ function runsOf(shapes: readonly Shape[], color: string, edge: string, accent: s
     // A shape with its own color gets a rim of that color lightened toward the light, unless it names one.
     const rim = shape.edge ?? (shape.color ? mix(shape.color, accent, 0.5) : edge);
     const last = runs.at(-1);
-    if (last && last.color === own && last.edge === rim) last.shapes.splice(last.shapes.length - cuts.length, 0, shape);
-    else runs.push({ shapes: [shape, ...cuts], color: own, edge: rim });
+    if (shape.solid && last?.solid === shape.solid) {
+      last.shapes.splice(last.shapes.length - cuts.length, 0, shape);
+      last.faces!.push({ shape, color: own });
+    } else if (!shape.solid && last && !last.solid && last.color === own && last.edge === rim)
+      last.shapes.splice(last.shapes.length - cuts.length, 0, shape);
+    else
+      runs.push({ shapes: [shape, ...cuts], color: own, edge: rim, ...(shape.solid && { solid: shape.solid, faces: [{ shape, color: own }] }) });
   }
   return runs;
 }
@@ -233,11 +274,11 @@ function renderMark(mark: Mark, paint: MarkPaint, icon: Parameters<Style["render
   // One color for the whole mark (templates, monochrome layers): the silhouette, with the shapes marked `mono` knocked
   // out or left out.
   if (paint.uniform) {
-    if (!all.some((s) => s.mono)) {
+    if (!all.some((s) => s.mono || s.solid)) {
       const silhouetteOnly = whole(0, paint.color); // pushes its defs first
       return { defs: defs.join(""), body: silhouetteOnly };
     }
-    return monoSilhouette(all, grow, radius, paint.color, id, box);
+    return monoSilhouette(all, grow, radius, paint.color, id, box, Math.max(radius, 1.1 / perUnit));
   }
   const runs = runsOf(all, paint.color, settings.edge, accent);
 
@@ -297,7 +338,24 @@ function paintBody(run: Run, context: BodyContext): string {
         .join("")}</linearGradient>`,
     );
 
-  if (finish === "flat") return at(0, settings.edge) + at(rim, color);
+  /** The body's fill: one color, or each face of a solid in its own, meeting at the seams. */
+  const fillBody = (paintOf: (color: string, name: string) => string) => {
+    if (!run.faces) return at(rim, paintOf(color, "b"));
+    // The faces grown (so the body's round outer edge is covered), then exact on top (so the seams stay sharp).
+    const grown = grow - rim;
+    const faces = run.faces.map(({ shape, color }, i) => ({ d: pathOf(shape), fill: paintOf(color, `b${i}`) }));
+    const spread = faces.map((f) => `<path d="${f.d}" fill="${f.fill}" stroke="${f.fill}" stroke-width="${round(2 * grown)}" stroke-linejoin="round"/>`);
+    // A hairline of light along the seams, where the faces fold: what makes the faces read as one solid.
+    let fold = "";
+    const width = Math.max(rim * 0.4, 0.8 / perUnit);
+    if (rim > 0 && perUnit * box >= 48) {
+      const lines = [...seamsOf(run.shapes)].map((key) => `M${key.replace(" ", "L").replaceAll(",", " ")}`).join("");
+      fold = `<path d="${lines}" fill="none" stroke="${mix(accent, "#ffffff", 0.3)}" stroke-opacity=".55" stroke-width="${round(width)}" stroke-linecap="round"/>`;
+    }
+    return `<g ${inside("f", rim)}>${spread.join("")}${faces.map((f) => `<path d="${f.d}" fill="${f.fill}"/>`).join("")}${fold}</g>`;
+  };
+
+  if (finish === "flat") return at(0, settings.edge) + fillBody((c) => c);
 
   // Rim: lit by which way each part of it faces. Cream where it faces the light, the edge color across, a deeper
   // copper facing away; softened so the color turns smoothly around the corners.
@@ -313,8 +371,12 @@ function paintBody(run: Run, context: BodyContext): string {
     );
   }
   // Body: lighter copper at the top left to a deep tone at the bottom right.
-  diagonal("b", [[0, mix(color, accent, 0.2)], [0.45, color], [1, mix(color, "#000", 0.35)]]);
-  body.push(at(rim, `url(#${id}b)`));
+  body.push(
+    fillBody((c, name) => {
+      diagonal(name, run.faces ? [[0, mix(c, accent, 0.12)], [0.5, c], [1, mix(c, "#000", 0.2)]] : [[0, mix(c, accent, 0.2)], [0.45, c], [1, mix(c, "#000", 0.35)]]);
+      return `url(#${id}${name})`;
+    }),
+  );
 
   // The body sits below the rim: in shade under the edges that face the light, catching light along the far edges.
   if (rim > 0 && perUnit * box >= 48) {
@@ -357,8 +419,19 @@ function paintBody(run: Run, context: BodyContext): string {
       const light = (l: number): Tint => (l >= 0 ? { color: "#fff", opacity: strength * l } : { color: "#000", opacity: strength * -l });
       lift = `<g filter="url(#${id}l)">${polygons(facets(shapes, -band, grow), light, `${id}lp`, defs)}</g>`;
     }
+    // On a solid, the faces in shade keep their texture in shade too.
+    let shade = "";
+    if (run.faces) {
+      const brightest = Math.max(...run.faces.map((f) => luminance(f.color)));
+      shade = run.faces
+        .map((f) => {
+          const dim = Math.min(0.85, (1.6 * (brightest - luminance(f.color))) / (brightest || 1));
+          return dim > 0.02 ? `<path d="${pathOf(f.shape)}" fill="#000" fill-opacity="${round(dim, 2)}"/>` : "";
+        })
+        .join("");
+    }
     defs.push(
-      `<mask id="${id}m" maskUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}"><g ${inside("t", inner)}><rect x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}" fill="url(#${id}a)"/>${lift}</g></mask>`,
+      `<mask id="${id}m" maskUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}"><g ${inside("t", inner)}><rect x="${-box}" y="${-box}" width="${3 * box}" height="${3 * box}" fill="url(#${id}a)"/>${lift}${shade}</g></mask>`,
     );
     body.push(
       `<g mask="url(#${id}m)" fill="url(#${id}d)">${texture(shapes, grow - inner, pitch, settings.textureDot, settings.textureShrink, way)}</g>`,

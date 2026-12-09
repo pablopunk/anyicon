@@ -77,7 +77,8 @@ last shape winning where shapes overlap. Dots can also each have their own color
 indices, and `null` returns them to the mark color. Use color to separate parts of the mark (a teal center in a pink
 ring), not to draw detail the dots can't hold. Keep it to two or three colors, and check them at 32 px: neighbouring
 colors of similar brightness blur into one. Menu bar templates are always one color, so the shape must read without
-the colors.
+the colors. For a 3D look (isometric blocks, coins), `add_solid` adds a top and its visible sides as shapes
+with a light top and shaded sides, and the fill colors their dots to match.
 
 ## 7. Menu bar icons
 A menu bar icon is a **template** (black, takes the bar's foreground color) plus a **colored** variant (e.g. gold
