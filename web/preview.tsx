@@ -1,11 +1,45 @@
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, LoaderCircleIcon, RotateCcwIcon } from "lucide-react";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { hasMark, type Icon } from "../src/icon/model";
 import { iconSvg, type RenderOptions } from "../src/icon/render";
 import { iconVersionKey, isIconVersion, type IconHistory } from "../src/icon/versions";
 import { api, type LiveState } from "./live";
+
+/**
+ * Exports outlive the preview: switching threads remounts it, but the download keeps going and the button shows its
+ * state again on the way back. Kept per icon, outside React.
+ */
+type ExportState = { exporting: boolean; error: string | null };
+const IDLE: ExportState = { exporting: false, error: null };
+const exports = new Map<number, ExportState>();
+const exportListeners = new Set<() => void>();
+function subscribeExports(listener: () => void) {
+  exportListeners.add(listener);
+  return () => exportListeners.delete(listener);
+}
+function setExport(id: number, state: ExportState) {
+  exports.set(id, state);
+  for (const listener of exportListeners) listener();
+}
+
+/** Builds the zip on the server (off its main thread), then saves it. */
+async function startExport(id: number) {
+  if (exports.get(id)?.exporting) return;
+  setExport(id, { exporting: true, error: null });
+  try {
+    const response = await fetch(`/api/icons/${id}/export.zip`);
+    if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error ?? response.statusText);
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "icons.zip";
+    const url = URL.createObjectURL(await response.blob());
+    Object.assign(document.createElement("a"), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setExport(id, IDLE);
+  } catch (error) {
+    setExport(id, { exporting: false, error: error instanceof Error ? error.message : "Export failed." });
+  }
+}
 
 /** The shared renderer, inline: the same SVG the exports are rasterized from. */
 /** `detail`: draw as if this many pixels wide (keeps fine detail a small picture would drop); shown at `size`. */
@@ -81,8 +115,7 @@ export function Preview({ live, id, title, busy, onRestore }: {
   const [previewRetry, setPreviewRetry] = useState(0);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const { exporting, error: exportError } = useSyncExternalStore(subscribeExports, () => exports.get(id) ?? IDLE);
 
   const currentIcon = live.openId === id ? live.icon : null;
   const checkpoint = live.openId === id ? live.view?.entries.findLast(isIconVersion)?.id : undefined;
@@ -99,24 +132,7 @@ export function Preview({ live, id, title, busy, onRestore }: {
   const icon = historical ? (preview && "icon" in preview ? preview.icon : null) : currentIcon;
   const empty = !icon || !hasMark(icon);
 
-  /** Builds the zip on the server (off its main thread), then saves it: the button shows progress meanwhile. */
-  async function exportZip() {
-    setExporting(true);
-    setExportError(null);
-    try {
-      const response = await fetch(`/api/icons/${id}/export.zip`);
-      if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error ?? response.statusText);
-      const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "icons.zip";
-      const url = URL.createObjectURL(await response.blob());
-      const link = Object.assign(document.createElement("a"), { href: url, download: name });
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (error) {
-      setExportError(error instanceof Error ? error.message : "Export failed.");
-    } finally {
-      setExporting(false);
-    }
-  }
+  const exportZip = () => startExport(id);
 
   useEffect(() => {
     if (checkpoint === undefined && !live.synced) return;
