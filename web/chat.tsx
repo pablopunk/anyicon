@@ -256,6 +256,7 @@ export function Composer({
   onSend,
   onStop,
   busy = false,
+  sending = false,
   placeholder,
   // Phones: focusing would raise the keyboard and fold the preview before anything is asked.
   autoFocus = !matchMedia("(pointer: coarse)").matches,
@@ -270,6 +271,7 @@ export function Composer({
   onSend: (text: string, images: Attachment[]) => void;
   onStop?: () => void;
   busy?: boolean;
+  sending?: boolean;
   placeholder: string;
   autoFocus?: boolean;
   draft: string;
@@ -281,7 +283,7 @@ export function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
-  const canSend = draft.trim() !== "" || images.length > 0;
+  const canSend = !sending && (draft.trim() !== "" || images.length > 0);
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (canSend) onSend(draft.trim(), images);
