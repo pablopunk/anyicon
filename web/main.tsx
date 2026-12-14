@@ -1,5 +1,5 @@
 import { CopyPlusIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon } from "lucide-react";
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -209,10 +209,23 @@ function StylePicker({ style, onPick }: { style: string; onPick: (style: string)
 }
 
 /** No icon open: the brand, one input with the style picker, and starters. Sending makes the icon and its first message at once. */
-function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text: string | undefined, style: string, images?: Attachment[]) => void }) {
+function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text: string, style: string, images?: Attachment[]) => Promise<boolean> }) {
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<Attachment[]>([]);
   const [style, pick] = usePickedStyle();
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
+
+  async function start(text: string, attached?: Attachment[]) {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    // On success the route replaces this form. Keep it locked until that happens.
+    if (await onStart(text, style, attached)) return;
+    startingRef.current = false;
+    setStarting(false);
+  }
+
   return (
     <main className="welcome stage-surface flex min-h-0 flex-1 overflow-y-auto p-8 max-md:px-4 max-md:py-6">
       <div className="m-auto flex w-full max-w-xl flex-col items-center gap-8 max-md:gap-6">
@@ -233,7 +246,8 @@ function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text:
             setDraft={setDraft}
             images={images}
             setImages={setImages}
-            onSend={(text, attached) => onStart(text, style, attached)}
+            onSend={start}
+            sending={starting}
             placeholder="A lightning bolt for a menu bar app…"
             accessory={<StylePicker style={style} onPick={pick} />}
           />
@@ -243,14 +257,15 @@ function Welcome({ connecting, onStart }: { connecting: boolean; onStart: (text:
             <button
               key={starter}
               type="button"
-              onClick={() => onStart(starter, style)}
-              className="rounded-full border bg-card/70 px-3 py-1.5 text-muted-foreground text-sm backdrop-blur transition-colors hover:border-ring/50 hover:text-foreground"
+              onClick={() => void start(starter)}
+              disabled={starting}
+              className="rounded-full border bg-card/70 px-3 py-1.5 text-muted-foreground text-sm backdrop-blur transition-colors enabled:hover:border-ring/50 enabled:hover:text-foreground disabled:opacity-50"
             >
               {starter}
             </button>
           ))}
         </div>
-        {connecting && <p className="shimmer text-sm">Connecting…</p>}
+        {(starting || connecting) && <p role="status" className="shimmer text-sm">{starting ? "Creating icon…" : "Connecting…"}</p>}
       </div>
     </main>
   );
@@ -278,12 +293,18 @@ function App() {
     setError(null);
     work().catch((e: Error) => setError(e.message));
   };
-  const start = (text?: string, style = "", images: Attachment[] = []) =>
-    run(async () => {
+  const start = async (text: string, style: string, images: Attachment[] = []) => {
+    setError(null);
+    try {
       const created = (await api<{ id: number }>("/api/icons", "POST", style ? { style } : undefined)).id;
-      if (text || images.length) await api(`/api/icons/${created}/messages`, "POST", { text, images, requestId: crypto.randomUUID() });
+      await api(`/api/icons/${created}/messages`, "POST", { text, images, requestId: crypto.randomUUID() });
       go(created);
-    })();
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    }
+  };
   const variant = (of: number, entryId?: number) =>
     run(async () => go((await api<{ id: number }>(`/api/icons/${of}/fork`, "POST", { entryId })).id))();
   const restore = async (of: number, entryId: number) => {
@@ -304,7 +325,7 @@ function App() {
       <div className="flex h-dvh overflow-hidden max-md:flex-col">
         <Rail live={live} id={id} onVariant={(of) => variant(of)} onDelete={remove} onSettings={() => setShowSettings(true)} />
         {id === null || !open ? (
-          <Welcome connecting={live.library === null} onStart={start} />
+          <Welcome key={id} connecting={live.library === null} onStart={start} />
         ) : (
           // Side by side on wide screens; on phones the preview sits above the chat and folds down while typing.
           <div key={id} className="group/split flex min-h-0 min-w-0 flex-1 max-md:flex-col">
