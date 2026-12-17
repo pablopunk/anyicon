@@ -8,6 +8,10 @@ description: Design rules for the "dotted" style — marks made only of round do
 A dotted mark is built only from round dots on a grid. These rules come from making a dotted lightning bolt that had
 to read in a macOS menu bar at 16 pt; each one fixed a real failure.
 
+On a blank canvas, use `start_example` with the matching name for orbit (planet), cherry, boo (ghost),
+tempo (music), sundown (sun and waves) or papillon (butterfly). The six examples use one mark color.
+Preserve fitted dots with `fill: false` on outline edits.
+
 ## 1. Outlines first, never hand-placed dots
 Define every shape as a **straight-edged polygon** (`set_shape`) and let the fill place the dots. Hand-placed dots give
 wobbly diagonals.
@@ -38,7 +42,7 @@ shrink the radius to leave clearance from the neighboring dots. If needed, nudge
 third of the pitch. Skip dots below 36% of full size. Leave the regular spaces between rows and intentional holes
 open. Make these edits after the final fill.
 
-For a multicolor ringed planet on a blank canvas, `start_example {name: "orbit"}` gives the editable reference.
+For a multicolor ringed planet on a blank canvas, `start_example {name: "orbit", multicolor: true}` gives the editable reference.
 The ring dots follow equal distances along the curve. The planet tapers against them. Keep these dots when
 editing the example. Use `paint_dots` for colors and `edit_dots` for local adjustments. A refill loses the arcs.
 

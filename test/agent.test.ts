@@ -8,6 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IconDoc, LibraryDoc } from "../server/docs";
 import { BACKGROUND, openAnyiconHarness } from "../server/harness";
 import { type Agent, createIcons } from "../server/icons";
+import { EXAMPLE_NAMES } from "../src/icon/examples";
+import { STYLES } from "../src/icon/styles";
+import { svgPixels } from "../server/raster";
 import { orbitExample } from "../src/icon/orbit";
 import { iconSvg } from "../src/icon/render";
 
@@ -55,9 +58,30 @@ describe("the agent builds an icon with its tools", () => {
     await expect(icons.create(agent, "account:test", "nope")).rejects.toThrow(/No style/);
   });
 
-  it.each(["dotted", "solid-emblem", "emblem"])("can start Orbit in a fresh %s conversation", async (style) => {
+  const examples = Object.keys(STYLES).flatMap(style => EXAMPLE_NAMES.map(name => ({ style, name })));
+  it.each(examples)("opens $name in $style with editable geometry and one ink", async ({ style, name }) => {
     faux.setResponses([
-      fauxAssistantMessage([fauxToolCall("start_example", { name: "orbit" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("start_example", { name })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Ready.")),
+    ]);
+    const id = await icons.create(agent, "account:test", style);
+    await icons.send(agent, id, "Make " + name, name + "-" + style);
+    await (await harness.conversation(id as ConversationId, BACKGROUND))!.waitForIdle(BACKGROUND);
+    const icon = await icons.icon(id);
+    expect(icon.name.toLowerCase()).toBe(name);
+    expect(icon.style).toBe(style);
+    expect(icon.shapes.length).toBeGreaterThan(0);
+    expect(new Set(icon.shapes.map(s => s.id)).size).toBe(icon.shapes.length);
+    expect([...icon.shapes, ...icon.dots].every(part => !part.color)).toBe(true);
+    const svg = iconSvg(icon, { size: 32, shape: "none" });
+    expect(svg).not.toMatch(/NaN|Infinity/);
+    const { data } = svgPixels(svg, 32);
+    expect(data.filter((v, i) => i % 4 === 3 && v > 32).length).toBeGreaterThan(64);
+  });
+
+  it.each(["dotted", "solid-emblem", "emblem"])("can start multicolor Orbit in a fresh %s conversation", async (style) => {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("start_example", { name: "orbit", multicolor: true })], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("preview", { kinds: ["detail"] })], { stopReason: "toolUse" }),
       (context) => {
         const last = context.messages.at(-1) as { content: { type: string }[] };
@@ -66,7 +90,7 @@ describe("the agent builds an icon with its tools", () => {
       },
     ]);
     const id = await icons.create(agent, "account:test", style);
-    await icons.send(agent, id, "Make Orbit", "orbit-" + style);
+    await icons.send(agent, id, "Make multicolor Orbit", "orbit-" + style);
     await (await harness.conversation(id as ConversationId, BACKGROUND))!.waitForIdle(BACKGROUND);
     expect(await icons.icon(id)).toEqual({ ...orbitExample(style), stylePicked: true });
   }, 15000);

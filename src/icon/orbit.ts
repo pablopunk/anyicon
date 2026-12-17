@@ -22,7 +22,7 @@ const star = (x: number, y: number, r: number) =>
     "#ffcb71",
     "#fff3bf",
   );
-export function orbitExample(style: string): Icon {
+export function orbitExample(style: string, ringPadding = 0): Icon {
   const radius = 0.19,
     rim = 0.29;
   const icon = blankIcon("Orbit");
@@ -87,7 +87,8 @@ export function orbitExample(style: string): Icon {
   }
 
   // Reserve the ring first. Taper the planet against it and color by latitude.
-  for (const dot of fitGrid(icon, (p) => 9.52 - Math.hypot(p.x - 16, p.y - 16), 0.16, -Math.atan(0.5))) {
+  const reserved = icon.dots.map((dot) => ({ ...dot, r: dot.r + ringPadding }));
+  for (const dot of fitGrid({ ...icon, dots: reserved }, (p) => 9.52 - Math.hypot(p.x - 16, p.y - 16), 0.16, -Math.atan(0.5))) {
     const { x, y } = dot;
     const u = (x - 16) * 0.8944 - (y - 16) * 0.4472,
       v = (x - 16) * 0.4472 + (y - 16) * 0.8944;

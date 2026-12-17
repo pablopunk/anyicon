@@ -24,6 +24,10 @@ far ones); and the dot texture on top, pale gold, one size, its alpha in soft ba
 Light always comes from the top left, so give the mark edges that face several ways: a shape with only flat and upright
 edges gets flatter lighting.
 
+On a blank canvas, use `start_example` with the matching name for orbit (planet), cherry, boo (ghost),
+tempo (music), sundown (sun and waves) or papillon (butterfly). The six examples use one mark color.
+Preserve fitted dots with `fill: false` on outline edits.
+
 ## 1. Outlines are the mark
 Draw every part with `set_shape`, measuring edge angles and deriving corners from them, as in the dotted style. Shapes
 with `op: "add"` merge into one body; `op: "cut"` punches holes (the rim runs around the hole too).
@@ -44,7 +48,7 @@ passes behind an object and comes out in front, trim away the hidden rear arc. L
 Allow for the growth of **both** rims when placing the rear endpoints. Avoid global cuts for local occlusion.
 Inspect both junctions with `preview {kinds: ["detail"]}` and check for corners poking through the front edge.
 
-For a multicolor ringed planet on an empty canvas use `start_example {name: "orbit"}`. The two planet segments precede
+For a multicolor ringed planet on an empty canvas use `start_example {name: "orbit", multicolor: true}`. The two planet segments precede
 the ring. Its rear ends follow the expanded globe. Keep `fill: false` on shape edits to preserve custom dots.
 For this example when changing styles use `set_emblem` with `texture: 0` for solid or `texture: 0.76` for textured.
 

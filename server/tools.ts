@@ -27,7 +27,7 @@ import {
   type Step,
   traceCoverage,
 } from "../src/icon/geometry";
-import { mosaicExample, MOSAIC_NAMES } from "../src/icon/mosaic-examples";
+import { EXAMPLE_NAMES, styleExample } from "../src/icon/examples";
 import { mosaicOf } from "../src/icon/styles/mosaic";
 import { orbitExample } from "../src/icon/orbit";
 import { fitDots } from "../src/icon/taper";
@@ -487,18 +487,23 @@ const fitDotsTool = tool(
 
 const startExample = tool(
   "start_example",
-  "Start an editable example on a blank canvas. All styles support orbit (ringed planet). Mosaic also supports cherry, boo (ghost), tempo (music), sundown and papillon (butterfly). Use for matching subjects.",
-  Type.Object({ name: Type.Union(MOSAIC_NAMES.map((name) => Type.Literal(name))) }),
+  "Start an editable example on a blank canvas in the current style. All four styles support orbit (ringed planet), cherry, boo (ghost), tempo (music), sundown and papillon (butterfly).",
+  Type.Object({
+    name: Type.Union(EXAMPLE_NAMES.map((name) => Type.Literal(name))),
+    multicolor: Type.Optional(Type.Boolean({ description: "Use the purple and gold Orbit variant only when requested. Available outside Mosaic." })),
+  }),
   async (args, api, context) => {
     const icon = await editIcon(api, context, (icon) => {
       if (icon.shapes.length || icon.dots.length || icon.small) throw new Error("Start an example on an empty canvas.");
-      if (icon.style !== "mosaic" && args.name !== "orbit") throw new Error("This example is available in Mosaic.");
-      const example = icon.style === "mosaic" ? mosaicExample(args.name) : orbitExample(icon.style);
+      if (args.multicolor && (args.name !== "orbit" || icon.style === "mosaic")) {
+        throw new Error("The multicolor preset is for Orbit outside Mosaic. Use color_shape for other subjects.");
+      }
+      const example = args.multicolor ? orbitExample(icon.style) : styleExample(args.name, icon.style);
       if (icon.name !== "Untitled") example.name = icon.name;
       return { ...example, stylePicked: icon.stylePicked };
     });
     if (icon.style === "mosaic") return text(iconReport(icon, false));
-    return text(`Loaded Orbit in ${icon.style}. Keep the custom dots with fill: false on shape edits. Use set_emblem texture 0.76 for Emblem & Dots or 0 for Emblem when switching.`);
+    return done(icon, `Loaded ${args.name} in ${icon.style}. Keep the fitted dots with fill: false on shape edits.`);
   },
 );
 
@@ -981,7 +986,7 @@ How to work:
 - Keep background dots on unless the user asks for a plain tile. Mosaic uses its own full grid and flat paper (read mosaic-icons). For other styles read app-tile.
 - Mosaic: build layered outlines with set_shape and vary tone from 0 to 1. Use set_mosaic for grid density and glyphs. Skip dot editing. For a matching subject use start_example before customizing.
 - When shapes overlap, inspect both joins with preview kinds ["detail"]. A foreground edge must run uninterrupted across the shape behind it. In Dots, use fit_dots for curved boundaries and seams before hand edits. Preserve custom dots in examples. Leave the regular interior spacing open.
-- Outside Mosaic, start_example({name:"orbit"}) has a multicolor planet and ring. Use it when the user asks for that example or a multicolor planet.
+- On a blank canvas, start_example offers six editable subjects in every style. Use the multicolor option only for a requested purple and gold Orbit outside Mosaic.
 - Build marks from straight-edged outlines (set_shape) with measured edge angles. In the dotted style the fill then places the dots and hand edits come after; in the emblem style the outlines are the mark.
 - Volume (isometric blocks, boards, coins, cylinders): add_solid, never faces drawn as separate shapes; they each get their own rim and fall apart into flat tiles.
 - After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.

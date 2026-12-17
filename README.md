@@ -12,12 +12,31 @@
 
 ![The Anyicon rocket in four styles — Dots, Emblem, Emblem & Dots and Mosaic](assets/styles.png)
 
+Choose any style and ask for Orbit, Cherry, Boo, Tempo, Sundown or Papillon to start with an editable example.
+
+### Dots
+
+Small glass dots follow the outline and taper around curves and openings.
+
+![Dots — Orbit, Cherry, Boo, Tempo, Sundown and Papillon](assets/dotted.png)
+
+### Emblem
+
+A raised rim catches the light around each solid shape.
+
+![Emblem — Orbit, Cherry, Boo, Tempo, Sundown and Papillon](assets/solid-emblem.png)
+
+### Emblem & Dots
+
+A fine dot texture follows the light across the face of each emblem.
+
+![Emblem & Dots — Orbit, Cherry, Boo, Tempo, Sundown and Papillon](assets/emblem.png)
+
 ### Mosaic
 
 A grid of small shapes covers the tile. The size and shape of each cell give the image its light and shade.
-Choose Mosaic and ask for an original icon or try one of the six editable [examples](skills/mosaic-icons.md).
 
-![Mosaic icons in order from left to right — Orbit, Cherry, Boo, Tempo, Sundown and Papillon](assets/mosaic.png)
+![Mosaic — Orbit, Cherry, Boo, Tempo, Sundown and Papillon](assets/mosaic.png)
 
 ## Showcase
 
