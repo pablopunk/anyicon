@@ -38,7 +38,7 @@ A grid of small shapes covers the tile. The size and shape of each cell give the
 
 ![Mosaic — Orbit, Cherry, Boo, Tempo, Sundown and Papillon](assets/mosaic.png)
 
-## Showcase
+## Preview, at any size
 
 | Sage leaf | Neon disco | Lightning bolt |
 |:-:|:-:|:-:|
