@@ -1,5 +1,8 @@
 /** The icon document: one geometry that every preview and export is drawn from. Plain JSON, no classes. */
 
+export const GLYPHS = ["mixed", "glyphs", "squares", "dots", "strokes"] as const;
+export type Mosaic = { cells: number; glyphs: (typeof GLYPHS)[number] };
+
 export type Point = { x: number; y: number };
 /** A dot. `color` overrides the mark color for this dot (#hex); without it the dot takes the mark color. */
 export type Dot = { x: number; y: number; r: number; color?: string };
@@ -10,9 +13,9 @@ export type Grid = { pitch: number; slant: number; x: number; y: number };
  * emblem styles its own rim `edge`; without them it takes the mark's. `mono` says what the shape becomes in the
  * one-color drawings (menu bar and tray glyphs, monochrome and tinted layers), see `Mono`. Consecutive add shapes with
  * the same `solid` are the faces of one solid (a block's top and sides): in the emblem styles they are one body with
- * one rim around them all, and each face keeps its own color up to sharp seams.
+ * one rim around them all, and each face keeps its own color up to sharp seams. Mosaic uses tone (0–1) for ink coverage.
  */
-export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; color?: string; edge?: string; mono?: Mono; solid?: string };
+export type Shape = { id: string; op: "add" | "cut"; corners: Point[]; tone?: number; color?: string; edge?: string; mono?: Mono; solid?: string };
 
 /**
  * One-color drawings fill every add shape solid by default, so detail drawn in another color disappears into the
@@ -42,7 +45,7 @@ export type Tile = {
   glow: string | null;
   /** A thin light rim along the tile's edge. */
   rim: boolean;
-  /** A faint dot field in two opposite corners that fades toward the center. */
+  /** Faint background dots. Mosaic uses the same grid as the subject. */
   cornerDots: boolean;
   /** How much of the tile the mark's box takes, 0.3–0.95. */
   scale: number;
@@ -75,6 +78,7 @@ export type Icon = Mark & {
   angles: number[];
   /** Emblem settings set on this icon; `emblemOf` fills the rest from the style's preset and the defaults. */
   emblem?: Partial<Emblem>;
+  mosaic?: Partial<Mosaic>;
 };
 
 /**
@@ -147,11 +151,12 @@ export const PALETTE = {
   gold: "#F5B400",
 } as const;
 
-export function blankIcon(name = "Untitled"): Icon {
+export function blankIcon(name = "Untitled", style = "dotted"): Icon {
+  const mosaic = style === "mosaic";
   return {
     version: 1,
     name,
-    style: "dotted",
+    style,
     box: 32,
     grid: { pitch: 3, slant: 0, x: 2.5, y: 2.5 },
     dot: 2, // a third of the pitch left open: dots, not beads
@@ -159,8 +164,8 @@ export function blankIcon(name = "Untitled"): Icon {
     shapes: [],
     small: null,
     smallBelow: 24,
-    colors: { mark: PALETTE.amber, accent: PALETTE.pale, menubar: PALETTE.gold },
-    finish: "glass",
+    colors: { mark: mosaic ? "#c3bbff" : PALETTE.amber, accent: PALETTE.pale, menubar: PALETTE.gold },
+    finish: mosaic ? "flat" : "glass",
     tile: {
       shape: "squircle",
       from: "#3A2419",
@@ -169,6 +174,7 @@ export function blankIcon(name = "Untitled"): Icon {
       rim: true,
       cornerDots: true,
       scale: 0.62,
+      ...(mosaic && { from: "#242061", to: "#242061", glow: null, rim: false, scale: 0.95 }),
     },
     angles: [],
   };
@@ -176,6 +182,7 @@ export function blankIcon(name = "Untitled"): Icon {
 
 /** The mark to draw at `pixels` (the mark's own size on screen, not the tile's). */
 export function markFor(icon: Icon, pixels: number | undefined, variant: "auto" | "full" | "small" = "auto"): Mark {
+  if (icon.style === "mosaic" && icon.shapes.length) return icon;
   if (variant === "full" || !icon.small || icon.small.dots.length === 0) return icon;
   if (variant === "small") return icon.small;
   return pixels !== undefined && pixels < icon.smallBelow ? icon.small : icon;

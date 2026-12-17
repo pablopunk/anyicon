@@ -52,6 +52,18 @@ describe("the emblem style", () => {
     expect(iconSvg({ ...icon, style: "solid-emblem", emblem: { texture: 0.6 } }, { size: 256, shape: "none" })).toContain("<circle");
   });
 
+  it("keeps staggered texture visible at intermediate sizes", () => {
+    const svg = iconSvg(bolt(), { size: 64, shape: "none" });
+    const rows = new Map<number, number>();
+    for (const [, x, y] of svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)"/g)) {
+      if (!rows.has(Number(y))) rows.set(Number(y), Number(x));
+    }
+    const starts = [...rows.values()];
+    expect(starts.length).toBeGreaterThan(3);
+    expect(starts[0]).not.toBe(starts[1]);
+    expect(starts[0]).toBe(starts[2]);
+  });
+
   it("drops the texture when its dots would blur, keeps the silhouette", () => {
     const icon = bolt();
     expect(iconSvg(icon, { size: 16, shape: "none" })).not.toContain("<circle");

@@ -3,9 +3,10 @@ import { round, shapesForBox } from "../src/icon/geometry";
 import { type Icon, markFor } from "../src/icon/model";
 import { iconSvg } from "../src/icon/render";
 import { styleOf } from "../src/icon/styles/index";
-import { type Cell, sheet, svgPixels } from "./raster";
+import { type Cell, sheet, svgPixels, svgPng } from "./raster";
 
-export const PREVIEW_KINDS = ["menubar", "tile", "construction"] as const;
+export const DEFAULT_PREVIEWS = ["menubar", "tile", "construction"] as const;
+export const PREVIEW_KINDS = [...DEFAULT_PREVIEWS, "detail"] as const;
 export type PreviewKind = (typeof PREVIEW_KINDS)[number];
 export type Preview = { kind: PreviewKind; caption: string; png: Uint8Array };
 
@@ -79,5 +80,10 @@ function construction(icon: Icon): Preview {
 }
 
 export function renderPreviews(icon: Icon, kinds: readonly PreviewKind[], points: readonly number[] = [16, 18]): Preview[] {
-  return kinds.map((kind) => (kind === "menubar" ? menubar(icon, points) : kind === "tile" ? tile(icon) : construction(icon)));
+  return kinds.map((kind) => {
+    if (kind === "menubar") return menubar(icon, points);
+    if (kind === "tile") return tile(icon);
+    if (kind === "construction") return construction(icon);
+    return { kind, png: svgPng(iconSvg(icon, { size: 512 }), 512), caption: "Finished icon at 512 px. Check joins, dot spacing and foreground edges." };
+  });
 }

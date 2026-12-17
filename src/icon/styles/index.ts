@@ -3,6 +3,7 @@
  * previews are shared; a new style only adds a file here and a skill in `skills/`.
  */
 import type { Finish, Icon, Mark } from "../model";
+import { mosaic } from "./mosaic";
 import { dotted } from "./dotted";
 import { dottedEmblem, solidEmblem } from "./emblem";
 
@@ -16,6 +17,8 @@ export type MarkPaint = {
   uniform?: boolean;
   /** The mark's size on screen in pixels, when known: styles drop detail that would blur. */
   pixels?: number;
+  /** Mark width as a fraction of the tile, for styles that extend to its edges. */
+  tileScale?: number;
 };
 
 /** SVG for a mark in its own `box` units: `defs` go in `<defs>`, `body` is drawn. */
@@ -32,7 +35,7 @@ export type Style = {
   renderMark(mark: Mark, paint: MarkPaint, icon: Icon): MarkSvg;
 };
 
-export const STYLES: Record<string, Style> = { [dotted.id]: dotted, [solidEmblem.id]: solidEmblem, [dottedEmblem.id]: dottedEmblem };
+export const STYLES: Record<string, Style> = { [dotted.id]: dotted, [solidEmblem.id]: solidEmblem, [dottedEmblem.id]: dottedEmblem, [mosaic.id]: mosaic };
 
 export function styleOf(icon: Pick<Icon, "style">): Style {
   return STYLES[icon.style] ?? dotted;

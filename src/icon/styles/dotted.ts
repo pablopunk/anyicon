@@ -1,5 +1,5 @@
 /** "dotted": a mark made only of round dots on a grid. No outline, no fill between dots (rule 6). */
-import { insideShape, round, shapesForBox } from "../geometry";
+import { insideShape, outlineDistance, round, shapesForBox } from "../geometry";
 import { FINISHES, type Dot, type Icon, type Mark } from "../model";
 import type { MarkPaint, MarkSvg, Style } from "./index";
 
@@ -44,24 +44,14 @@ function monoDots(mark: Mark, icon: Icon): readonly Dot[] {
   });
 }
 
-/** How far a point is from an outline's edges. */
-function outlineDistance(corners: readonly { x: number; y: number }[], p: { x: number; y: number }): number {
-  let best = Infinity;
-  corners.forEach((a, i) => {
-    const b = corners[(i + 1) % corners.length]!;
-    const [dx, dy] = [b.x - a.x, b.y - a.y];
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
-  });
-  return best;
-}
-
 /** Each color's dots are drawn with the finish in that color; the mark color is the default. */
 function renderMark(mark: Mark, paint: MarkPaint, icon: Icon): MarkSvg {
   const groups = new Map<string, Dot[]>();
   for (const dot of paint.uniform ? monoDots(mark, icon) : mark.dots) {
     const color = paint.uniform ? paint.color : (dot.color ?? paint.color);
-    groups.set(color, [...(groups.get(color) ?? []), dot]);
+    const group = groups.get(color);
+    if (group) group.push(dot);
+    else groups.set(color, [dot]);
   }
   const parts = [...groups].map(([color, dots], index) =>
     renderGroup({ ...mark, dots }, { ...paint, color, id: groups.size > 1 ? `${paint.id}c${index}` : paint.id }),

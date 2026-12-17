@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IconDoc, LibraryDoc } from "../server/docs";
 import { BACKGROUND, openAnyiconHarness } from "../server/harness";
 import { type Agent, createIcons } from "../server/icons";
+import { orbitExample } from "../src/icon/orbit";
 import { iconSvg } from "../src/icon/render";
 
 const BOLT = {
@@ -52,6 +53,68 @@ describe("the agent builds an icon with its tools", () => {
     const open = await icons.icon(await icons.create(agent, "account:test"));
     expect(open.stylePicked).toBeUndefined();
     await expect(icons.create(agent, "account:test", "nope")).rejects.toThrow(/No style/);
+  });
+
+  it.each(["dotted", "solid-emblem", "emblem"])("can start Orbit in a fresh %s conversation", async (style) => {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("start_example", { name: "orbit" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("preview", { kinds: ["detail"] })], { stopReason: "toolUse" }),
+      (context) => {
+        const last = context.messages.at(-1) as { content: { type: string }[] };
+        expect(last.content.some((c) => c.type === "image")).toBe(true);
+        return fauxAssistantMessage(fauxText("Orbit."));
+      },
+    ]);
+    const id = await icons.create(agent, "account:test", style);
+    await icons.send(agent, id, "Make Orbit", "orbit-" + style);
+    await (await harness.conversation(id as ConversationId, BACKGROUND))!.waitForIdle(BACKGROUND);
+    expect(await icons.icon(id)).toEqual({ ...orbitExample(style), stylePicked: true });
+  }, 15000);
+
+  it("starts and customizes a Mosaic through the model tools", async () => {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("read_skill", { name: "mosaic-icons" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("start_example", { name: "boo" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("set_mosaic", { cells: 36, glyphs: "glyphs" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("color_shape", { id: "shade", tone: 0.35 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Ghost.")),
+    ]);
+    const id = await icons.create(agent, "account:test", "mosaic");
+    await icons.send(agent, id, "Make a ghost", "mosaic");
+    await (await harness.conversation(id as ConversationId, BACKGROUND))!.waitForIdle(BACKGROUND);
+    const icon = await icons.icon(id);
+    expect(icon).toMatchObject({ style: "mosaic", stylePicked: true, name: "Boo", mosaic: { cells: 36, glyphs: "glyphs" } });
+    expect(icon.shapes.find(s => s.id === "shade")?.tone).toBe(0.35);
+  });
+
+  it("builds an original Mosaic from the skill's crescent recipe", async () => {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("set_style", { style: "mosaic" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("set_shape", { id: "moon", ellipse: {cx:14,cy:16,rx:11,ry:11}, tone: 1 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("set_shape", { id: "bite", ellipse: {cx:19,cy:13,rx:9,ry:9}, tone: 0 })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Crescent.")),
+    ]);
+    const id = await icons.create(agent, "account:test");
+    await icons.send(agent, id, "Make a crescent", "crescent");
+    await (await harness.conversation(id as ConversationId, BACKGROUND))!.waitForIdle(BACKGROUND);
+    const icon = await icons.icon(id);
+    expect(icon.tile).toMatchObject({rim:false, glow:null, scale:0.95});
+    expect(icon.shapes.map(s=>s.tone)).toEqual([1,0]);
+    expect(icon.dots).toEqual([]);
+  });
+
+  it("fits a curved outline through the agent tools", async () => {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("set_shape", { id: "disc", ellipse: { cx: 16, cy: 16, rx: 10, ry: 10 }, fill: false })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("fit_dots", {})], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Disc.")),
+    ]);
+    const id = await icons.create(agent, "account:test", "dotted");
+    await icons.send(agent, id, "Make a disc", "disc");
+    await (await harness.conversation(id as ConversationId, BACKGROUND))!.waitForIdle(BACKGROUND);
+    const { dots } = await icons.icon(id);
+    expect(dots.some((d) => d.r < 1)).toBe(true);
+    expect(dots.some((d) => d.r === 1)).toBe(true);
   });
 
   it("follows the dotted bolt recipe and sees previews", async () => {

@@ -244,6 +244,18 @@ export function gridPoints(mark: Pick<Mark, "box" | "grid">): Point[] {
   return points;
 }
 
+/** How far a point is from an outline's edges. */
+export function outlineDistance(corners: readonly { x: number; y: number }[], p: { x: number; y: number }): number {
+  let best = Infinity;
+  corners.forEach((a, i) => {
+    const b = corners[(i + 1) % corners.length]!;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  });
+  return best;
+}
+
 /** Steep lines put one dot on every grid row they cross, so they stay part of the grid; others space dots evenly. */
 export function lineDots(mark: Pick<Mark, "grid">, start: Point, end: Point, radius: number): Dot[] {
   const { pitch } = mark.grid;

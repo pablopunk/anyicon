@@ -10,7 +10,14 @@
 
 ## Styles
 
-![The same rocket in the three styles: Dots, Emblem, Emblem & Dots](assets/styles.png)
+![The Anyicon rocket in four styles — Dots, Emblem, Emblem & Dots and Mosaic](assets/styles.png)
+
+### Mosaic
+
+A grid of small shapes covers the tile. The size and shape of each cell give the image its light and shade.
+Choose Mosaic and ask for an original icon or try one of the six editable [examples](skills/mosaic-icons.md).
+
+![Mosaic icons in order from left to right — Orbit, Cherry, Boo, Tempo, Sundown and Papillon](assets/mosaic.png)
 
 ## Showcase
 

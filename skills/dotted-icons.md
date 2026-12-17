@@ -28,6 +28,20 @@ A fixed-pitch fill would leave the right edges ragged; rounding the count alone 
 - Dots below about 36% of full size are dropped.
 - Shrunk dots should be deliberate. Check `get_icon` for the ones the fill made.
 
+### Curves and overlapping colors
+For curved silhouettes or overlapping colors, define outlines back to front with `set_shape`, then call
+`fit_dots {}` once. It rebuilds the full mark from the front layer back, reserving room around foreground dots
+and cuts. Ordinary `fill` remains best for straight rows. Both replace custom dots, so use them before hand edits.
+Check both sides of each color boundary with `preview {kinds: ["detail"]}`. Where a diagonal or curve leaves a
+wedge at the end of a row, fit a smaller dot in the same color as that row. Start at the next grid position and
+shrink the radius to leave clearance from the neighboring dots. If needed, nudge it toward the row by up to a
+third of the pitch. Skip dots below 36% of full size. Leave the regular spaces between rows and intentional holes
+open. Make these edits after the final fill.
+
+For a multicolor ringed planet on a blank canvas, `start_example {name: "orbit"}` gives the editable reference.
+The ring dots follow equal distances along the curve. The planet tapers against them. Keep these dots when
+editing the example. Use `paint_dots` for colors and `edit_dots` for local adjustments. A refill loses the arcs.
+
 ### Points: blunt or tapered
 A point (a star's arms, a bolt's tip, a leaf's end) ends one of two ways. Pick one per mark and use it on every point.
 - **Blunt**, for bold, chunky marks: make the tip at least one dot wide (e.g. 1.75 units for a 2 dot) so it ends on a
@@ -72,7 +86,8 @@ No outline around it, no fill between the dots. Scale the whole mark together; d
 silhouette — change the outline instead.
 
 ### Color
-A shape can have its own color (`color_shape`, or `color` on `set_shape`): every fill colors the dots inside it, the
+Use one mark color by default. Keep the dots on different parts of the mark in the same hue.
+For a multicolor request or reference, a shape can have its own color (`color_shape`, or `color` on `set_shape`): every fill colors the dots inside it, the
 last shape winning where shapes overlap. Dots can also each have their own color: `paint_dots` colors a disc or ring (`ring`), a shape, a region or chosen
 indices, and `null` returns them to the mark color. Use color to separate parts of the mark (a teal center in a pink
 ring), not to draw detail the dots can't hold. Keep it to two or three colors, and check them at 32 px: neighbouring

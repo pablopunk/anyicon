@@ -240,7 +240,7 @@ function span(shapes: readonly Shape[], grow: number, way: Vec): [number, number
   return [Math.min(...along) - grow, Math.max(...along) + grow];
 }
 
-/** Texture dots over the shapes' area on a square grid, shrinking by `shrink` along `way`. Their alpha is a mask. */
+/** Texture dots over the shapes' area in staggered rows, shrinking by `shrink` along `way`. Their alpha is a mask. */
 function texture(shapes: readonly Shape[], grow: number, pitch: number, share: number, shrink: number, way: Vec): string {
   const corners = shapes.filter((s) => s.op === "add").flatMap((s) => s.corners);
   if (!corners.length) return "";
@@ -250,8 +250,8 @@ function texture(shapes: readonly Shape[], grow: number, pitch: number, share: n
   const bottom = Math.max(...corners.map((c) => c.y)) + grow;
   const [from, to] = span(shapes, grow, way);
   const dots: string[] = [];
-  for (let y = top + pitch / 2; y < bottom; y += pitch)
-    for (let x = left + pitch / 2; x < right; x += pitch) {
+  for (let row = 0, y = top + pitch / 2; y < bottom; y += pitch, row++)
+    for (let x = left + (row % 2 ? pitch : pitch / 2); x < right; x += pitch) {
       const at = (x * way.x + y * way.y - from) / (to - from || 1);
       dots.push(`<circle cx="${round(x, 2)}" cy="${round(y, 2)}" r="${round((pitch * share * (1 - shrink * 0.7 * at)) / 2)}"/>`);
     }
@@ -427,8 +427,10 @@ function paintBody(run: Run, context: BodyContext): string {
   }
 
   // Texture, clipped inside the body with a hair of space from the rim. Dropped when its dots would blur.
-  const pitch = settings.texture * scale;
-  if (pitch > 0 && pitch * settings.textureDot * perUnit >= 1.2) {
+  // Coarsen fine textures at intermediate sizes, within a limit so tiny marks stay clean.
+  const spacing = settings.texture * scale;
+  const pitch = Math.min(spacing * 2.5, Math.max(spacing, 1.3 / (settings.textureDot * perUnit)));
+  if (box * perUnit >= 48 && pitch > 0 && pitch * settings.textureDot * perUnit >= 1.2) {
     const inner = rim + Math.min(pitch * 0.5, 0.3 * scale);
     // Pale gold where the light lands, warming toward the edge color away from it. Drawn over the shading, so the dots
     // stay bright where the body sinks into shade under a lit edge.
@@ -477,7 +479,7 @@ function paintBody(run: Run, context: BodyContext): string {
 
   if (finish === "glass") {
     defs.push(
-      `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${box}"><stop stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`,
+      `<radialGradient id="${id}g" gradientUnits="userSpaceOnUse" cx="${box * 0.34}" cy="${box * 0.24}" r="${box * 0.74}"><stop stop-color="#fff" stop-opacity=".34"/><stop offset=".46" stop-color="#fff" stop-opacity=".05"/><stop offset=".68" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></radialGradient>`,
     );
     body.push(at(rim, `url(#${id}g)`));
   }

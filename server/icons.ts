@@ -69,7 +69,7 @@ export function createIcons(harness: Harness) {
           agent,
           init: async (tx, id) => {
             const doc = await tx.doc(IconDoc, id);
-            doc.icon = style ? { ...blankIcon(), style, stylePicked: true } : blankIcon();
+            doc.icon = style ? { ...blankIcon(undefined, style), stylePicked: true } : blankIcon();
             const now = Date.now();
             (await tx.doc(LibraryDoc)).items.push({ id: Number(id), title: doc.icon.name, createdAt: now, updatedAt: now, owner });
           },

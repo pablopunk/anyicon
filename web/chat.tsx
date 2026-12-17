@@ -39,10 +39,13 @@ type Message = { role: string; content: string | Part[]; toolName?: string; isEr
 const TOOL_LABELS: Record<string, string> = {
   get_icon: "Read the icon",
   set_style: "Style",
+  set_mosaic: "Mosaic grid",
   set_grid: "Grid",
   set_shape: "Outline",
   remove_shape: "Removed a shape",
   fill: "Filled",
+  fit_dots: "Fitted dots",
+  start_example: "Started from example",
   add_dots: "Added dots",
   remove_dots: "Removed dots",
   edit_dots: "Edited dots",

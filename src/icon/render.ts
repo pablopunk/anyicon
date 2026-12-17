@@ -56,14 +56,18 @@ function tileOutline(shape: TileShape, x: number, side: number): string {
 /** The faint corner dot field: densest in the top-left and bottom-right corners, fading toward the center. */
 function cornerDots(x: number, side: number, color: string, strength: number): string {
   const dots: string[] = [];
-  const step = side * 0.0375;
-  for (let v = step; v < side; v += step) {
-    for (let u = step; u < side; u += step) {
-      const distance = Math.min(Math.hypot(u - side * 0.09, v - side * 0.1), Math.hypot(u - side * 0.91, v - side * 0.9));
-      const near = Math.max(0, 1 - distance / (side * 0.39));
-      if (near === 0) continue;
+  const step = side / 28;
+  for (let row = 1; row < 28; row++) {
+    for (let col = 1; col < 28; col++) {
+      const u = col / 28, v = row / 28;
+      const distance = Math.min(Math.hypot(u - 0.1, v - 0.1), Math.hypot(u - 0.9, v - 0.9));
+      const near = Math.max(0, 1 - distance / 0.48);
+      // A quiet field in the other two corners, with clear space under the mark.
+      const outer = Math.min(1, Math.max(0, (Math.hypot(u - 0.5, v - 0.5) - 0.24) * 4));
+      const weight = 0.65 * near + 0.35 * outer;
+      if (weight < 0.06) continue;
       dots.push(
-        `<circle cx="${round(x + u, 2)}" cy="${round(x + v, 2)}" r="${round(side * (0.0026 + 0.0067 * near), 3)}" opacity="${round(0.5 * strength * near ** 1.4, 3)}"/>`,
+        `<circle cx="${round(x + col * step, 2)}" cy="${round(x + row * step, 2)}" r="${round(side * (0.002 + 0.0065 * weight), 3)}" opacity="${round(0.36 * strength * weight, 3)}"/>`,
       );
     }
   }
@@ -117,7 +121,7 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
       inner.push(`<circle cx="50" cy="50" r="${round(tileSide * 0.44)}" fill="url(#${id}w)"/>`);
     }
     const rimWidth = round(Math.max(0.8, size ? 100 / size : 0.8) * 1.2, 2);
-    if (tile.cornerDots && detail > 0) {
+    if (tile.cornerDots && detail > 0 && icon.style !== "mosaic") {
       const dots = cornerDots(tileX, tileSide, icon.colors.accent, detail);
       if (glassEdge) {
         // Keep the dots off the glass rim: clip them to the tile shrunk past the rim's inner edge.
@@ -142,7 +146,11 @@ export function iconSvg(icon: Icon, options: RenderOptions = {}): string {
     const finish = options.color ? "flat" : (options.finish ?? icon.finish);
     const painted = styleOf(icon).renderMark(
       mark,
-      { color: options.color ?? icon.colors.mark, accent: icon.colors.accent, finish, id, uniform: options.color !== undefined, pixels: markPixels },
+      {
+        color: options.color ?? icon.colors.mark, accent: icon.colors.accent, finish, id,
+        uniform: options.color !== undefined, pixels: markPixels,
+        tileScale: hasTile && layer === "all" ? markScale / inset : undefined,
+      },
       icon,
     );
     const scale = (100 * markScale) / mark.box;

@@ -37,6 +37,17 @@ for what is round in the real thing (a rocket's nose, swept fins, a flame, a lea
 where the object is straight; a mark of only curves goes soft and loses its stance. Curves suit both emblem styles; the
 dots style can take them too, but its rows read best along straight edges.
 
+### Overlapping outlines
+Decide which edge continues through each crossing. Draw the back piece first and the uninterrupted front
+piece last. Replacing an existing shape by id preserves its position in the drawing order. For a loop that
+passes behind an object and comes out in front, trim away the hidden rear arc. Leave the near arc continuous.
+Allow for the growth of **both** rims when placing the rear endpoints. Avoid global cuts for local occlusion.
+Inspect both junctions with `preview {kinds: ["detail"]}` and check for corners poking through the front edge.
+
+For a multicolor ringed planet on an empty canvas use `start_example {name: "orbit"}`. The two planet segments precede
+the ring. Its rear ends follow the expanded globe. Keep `fill: false` on shape edits to preserve custom dots.
+For this example when changing styles use `set_emblem` with `texture: 0` for solid or `texture: 0.76` for textured.
+
 ## 2. Proportions that work (32-unit box)
 - `radius` 0.4–0.6: soft corners that still read as straight-edged. Above 1 the mark turns blobby.
 - `rim` 0.6–0.9: about 1/40 of the mark's height. Thicker reads as a cartoon outline.
@@ -46,8 +57,7 @@ dots style can take them too, but its rows read best along straight edges.
 - Tile `scale` 0.65–0.75: emblems want more air than dotted marks because of the rim and shadow.
 
 ## 3. Texture: dots that catch light
-The texture should read as a surface catching light, not as a pattern. Keep the dots one size and change only their
-alpha: alpha changes read as light, size changes read as a halftone print. The defaults are the look that works:
+The texture should read as a surface catching light, not as a pattern. The staggered rows can catch light through alpha alone or taper across a curved surface. Start with the defaults for a metallic finish.
 
 - `texture_alpha` [1, 0.25, 0.9, 0.15] along `texture_angle` −40: soft bands across the mark, perpendicular to a
   bolt's main slant. Point the angle across the mark's main diagonal edges (their angle − 90) so the bands run with
@@ -56,6 +66,8 @@ alpha: alpha changes read as light, size changes read as a halftone print. The d
 - `texture_light` 0.6–0.9: dots brightest just inside edges that face the light and fading inside the edges that face
   away. This is what makes each arm of a shape look lit on its own; at 0 the bands ignore the shape.
 - `texture_shrink` 0 by default. Use it (0.3–0.6) only for a deliberate halftone look, and then lower the light.
+- For a rounded surface like Orbit, try `texture_dot` 0.73, `texture_alpha` [1, 0.87, 0.12, 0.02, 0.72, 0.06],
+  `texture_angle` −62, `texture_shrink` 0.47 and `texture_light` 0.46. Rotate the fade to suit the form.
 - No texture (`texture: 0`) suits plain, bold emblems; it also helps busy outlines with many small parts.
 
 ## 4. Color
@@ -66,7 +78,8 @@ Three colors carry it, all warm or all cool together:
 - `colors.accent`: the light: the rim's top-left highlight, the texture, the tile's corner dots and tile rim (pale gold
   `#FFE7B0`).
 
-Shapes can have their own colors: `color_shape` (or `color` on `set_shape`) gives a shape its own body color, and its
+Use one base color across the mark by default. Let the rim and lighting give it depth.
+For a multicolor request or reference, shapes can have their own colors: `color_shape` (or `color` on `set_shape`) gives a shape its own body color, and its
 rim follows (that color lightened toward the accent) unless you give it its own `edge`. Each color is drawn as its
 own lit body, later shapes over earlier ones, under one shared drop shadow: a gold star over purple trails, a red
 cap on a white bottle. Draw the shape that should sit on top last. Keep the colors in one light: the accent lights
@@ -80,7 +93,7 @@ A dark tile (`from`/`to` two dark tones of the same hue, `glow` slightly lighter
 `flat` (rim and body in solid color, no texture). Menu bar templates are one color: the silhouette, see 6.
 
 ## 6. Small sizes
-The texture is dropped by itself when its dots would be under about a pixel, and the rim keeps at least a pixel. The
+The texture coarsens at intermediate sizes and disappears below 48 mark pixels or when the dots would blur. The
 silhouette must carry the mark at 16 px: check the menu bar preview. No small mark is needed.
 
 One-color drawings (menu bar and tray glyphs, Android monochrome, iOS tinted) fill every shape solid, so a part told

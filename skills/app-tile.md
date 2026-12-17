@@ -11,8 +11,8 @@ The app icon is the mark on a tile. `set_tile` and `set_finish` control it; expo
 - **Tile**: dark, rounded, with a subtle light rim (`rim: true`). A gentle gradient from a slightly lighter top-left to
   a deep bottom-right (`from` → `to`).
 - **Light**: a warm glow behind the mark (`glow`), brightest near the mark and fading into the background.
-- **Texture**: a faint dot field in two opposite corners (`corner_dots: true`), densest in the corners, fading toward the
-  center. It keeps the dotted language on the tile without competing with the mark.
+- **Texture**: Keep `corner_dots: true` across all three styles unless the user requests a plain background. The dot field
+  fills the edges, strongest at top left and bottom right, and fades toward the center.
 - **Mark**: `set_finish glass` makes each dot a small glass bead with a pale highlight (`accent`) at its top left.
 - **Scale**: the mark's box takes about 0.6 of the tile (`scale`). Larger marks feel cramped once a platform masks the
   tile; smaller ones vanish at 16 px.
@@ -29,4 +29,4 @@ pale highlight `#FFF7D3`. Pick a palette that fits the user's app; don't copy th
 something else.
 
 ## Flat alternative
-For a plain look: `set_finish flat`, `glow: null`, `corner_dots: false`, `rim: false`, and equal `from`/`to` colors.
+When asked for a plain background: `set_finish flat`, `glow: null`, `corner_dots: false`, `rim: false`, and equal `from`/`to` colors.

@@ -19,7 +19,7 @@ const samples = new Map<string, Icon>();
 export function boltSample(style: string): Icon {
   let icon = samples.get(style);
   if (!icon) {
-    const base = blankIcon("Bolt");
+    const base = blankIcon("Bolt", style);
     const grid = { ...base.grid, slant: slantForAngle(base.grid.pitch, 57.1) };
     const shapes = [{ id: "bolt", op: "add" as const, corners: BOLT }];
     icon = { ...base, style, grid, shapes, dots: fillShapes({ grid, dot: base.dot }, shapes) };
@@ -37,7 +37,7 @@ export function boltThumbnail(style: string): Icon {
   let icon = samples.get(key);
   if (!icon) {
     const sample = boltSample(style);
-    icon = emblemOf(sample).texture > 0 ? { ...sample, emblem: { texture: 2.2, textureDot: 0.62, textureLight: 0.5 } } : sample;
+    icon = style === "mosaic" ? { ...sample, mosaic: { cells: 24 } } : emblemOf(sample).texture > 0 ? { ...sample, emblem: { texture: 2.2, textureDot: 0.62, textureLight: 0.5 } } : sample;
     samples.set(key, icon);
   }
   return icon;

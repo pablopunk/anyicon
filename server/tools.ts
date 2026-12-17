@@ -27,12 +27,16 @@ import {
   type Step,
   traceCoverage,
 } from "../src/icon/geometry";
+import { mosaicExample, MOSAIC_NAMES } from "../src/icon/mosaic-examples";
+import { mosaicOf } from "../src/icon/styles/mosaic";
+import { orbitExample } from "../src/icon/orbit";
+import { fitDots } from "../src/icon/taper";
 import { isoRect, solidFaces } from "../src/icon/solid";
-import { emblemOf, FINISHES, hasMark, isEmblem, type Icon, isColor, type Mark, MONO, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
+import { blankIcon, emblemOf, FINISHES, GLYPHS, hasMark, isEmblem, type Icon, isColor, type Mark, MONO, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
 import { IconDoc, LibraryDoc, plain } from "./docs";
 import { exportZipAsync } from "./export-pool";
-import { PREVIEW_KINDS, renderPreviews } from "./preview";
+import { DEFAULT_PREVIEWS, PREVIEW_KINDS, renderPreviews } from "./preview";
 import { svgPixels } from "./raster";
 import { readSkill, skillsPrompt } from "./skills";
 
@@ -101,6 +105,10 @@ function pixelFacts(mark: Mark, pixels: number): string {
 
 function markSummary(icon: Icon, which: Which): string {
   const mark = markOf(icon, which);
+  if (icon.style === "mosaic" && which === "full") {
+    const {cells, glyphs} = mosaicOf(icon);
+    return `Mosaic: box ${icon.box}, ${cells} × ${cells} ${glyphs} grid, ${icon.shapes.length} outlines. Tone 0 is paper, 1 is full ink. Small sizes adapt automatically.`;
+  }
   const rows = rowsOfDots(mark);
   const area = bounds(mark.dots);
   const full = mark.dots.filter((d) => d.r * 2 >= mark.dot - 0.01).length;
@@ -151,13 +159,18 @@ function iconReport(icon: Icon, withDots: boolean): string {
     icon.small ? markSummary(icon, "small") + `\n(small mark used below ${icon.smallBelow} px)` : "small mark: none",
     `angles: ${icon.angles.join("°, ") || "none"}${icon.angles.length ? "°" : ""}`,
     `colors: mark ${icon.colors.mark}, accent ${icon.colors.accent}, menu bar ${icon.colors.menubar}`,
-    dotColors(icon),
+    ...(icon.style === "mosaic" ? [] : [dotColors(icon)]),
     ...(isEmblem(icon.style) ? [emblemLine(icon)] : []),
     `tile: ${icon.tile.shape}, ${icon.tile.from} → ${icon.tile.to}, glow ${icon.tile.glow ?? "none"}, rim ${icon.tile.rim}, corner dots ${icon.tile.cornerDots}, mark scale ${icon.tile.scale}`,
   ];
   for (const shape of icon.shapes) {
+    if (icon.style === "mosaic" && !withDots) {
+      const area = bounds(shape.corners.map((p) => ({...p, r: 0})))!;
+      lines.push(`shape ${shape.id} (${shape.op}, tone ${shape.tone ?? 1}, ink ${shape.color ?? icon.colors.mark}) bounds ${area.left},${area.top} to ${area.right},${area.bottom}`);
+      continue;
+    }
     lines.push(
-      `shape ${shape.id} (${shape.op}${shape.color ? `, color ${shape.color}` : ""}${shape.edge ? `, edge ${shape.edge}` : ""}${shape.mono ? `, one-color: ${shape.mono}` : ""}${shape.solid ? `, face of solid ${shape.solid}` : ""}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
+      `shape ${shape.id} (${shape.op}${shape.tone !== undefined ? `, tone ${shape.tone}` : ""}${shape.color ? `, color ${shape.color}` : ""}${shape.edge ? `, edge ${shape.edge}` : ""}${shape.mono ? `, one-color: ${shape.mono}` : ""}${shape.solid ? `, face of solid ${shape.solid}` : ""}): corners ${shape.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}; edge angles ${edgeAngles(shape.corners).join("°, ")}°`,
     );
   }
   if (withDots) {
@@ -279,6 +292,7 @@ const StepSchema = Type.Union([
 ]);
 
 const ShapeColorParams = {
+  tone: Type.Optional(Type.Number({ minimum: 0, maximum: 1, description: "Mosaic ink coverage. 1 = dense, 0.5 = midtone, 0 = paper. Later shapes override earlier ones." })),
   color: Type.Optional(
     Type.Union([Type.String(), Type.Null()], {
       description: "This shape's own #hex color, in every style (null: back to the mark color). Kept when the shape is replaced without one.",
@@ -293,8 +307,9 @@ const ShapeColorParams = {
   ),
 };
 
-function withShapeColors(shape: Shape, args: { color?: string | null; edge?: string | null; mono?: Shape["mono"] | null }): Shape {
+function withShapeColors(shape: Shape, args: { tone?: number; color?: string | null; edge?: string | null; mono?: Shape["mono"] | null }): Shape {
   const next = { ...shape };
+  if (args.tone !== undefined) next.tone = args.tone;
   if (args.mono === null) delete next.mono;
   else if (args.mono !== undefined) next.mono = args.mono;
   for (const key of ["color", "edge"] as const) {
@@ -311,7 +326,7 @@ function withShapeColors(shape: Shape, args: { color?: string | null; edge?: str
 
 const colorShape = tool(
   "color_shape",
-  "Give one add shape its own color (and, in the emblem styles, its own rim edge color), e.g. a gold star with purple trails. Works in every style: the emblem styles draw each color as its own lit body; in the dots style the dots inside the shape take the color (the last shape wins where shapes overlap). null returns the shape to the mark color. mono sets what the shape becomes in the one-color drawings (menu bar, tray, monochrome): detail told apart only by color is lost there unless it is a 'hole'.",
+  "Set Mosaic tone (0–1) or give one add shape its own color (and, in the emblem styles, its own rim edge color), e.g. a gold star with purple trails. Works in every style: the emblem styles draw each color as its own lit body; in the dots style the dots inside the shape take the color (the last shape wins where shapes overlap). null returns the shape to the mark color. mono sets what the shape becomes in the one-color drawings (menu bar, tray, monochrome): detail told apart only by color is lost there unless it is a 'hole'.",
   Type.Object({ id: Type.String(), ...ShapeColorParams }),
   async (args, api, context) => {
     const icon = await editIcon(api, context, (icon) => {
@@ -321,7 +336,7 @@ const colorShape = tool(
       return { ...icon, shapes, dots: shapeColors(icon.dots, shapes, args.id) };
     });
     const shape = icon.shapes.find((s) => s.id === args.id)!;
-    return done(icon, `Shape ${args.id}: ${shape.color ? `color ${shape.color}` : "the mark color"}${shape.edge ? `, edge ${shape.edge}` : ""}${shape.mono ? `, one-color: ${shape.mono}` : ""}.`);
+    return done(icon, `Shape ${args.id}: ${shape.tone !== undefined ? `tone ${shape.tone}, ` : ""}${shape.color ? `color ${shape.color}` : "the mark color"}${shape.edge ? `, edge ${shape.edge}` : ""}${shape.mono ? `, one-color: ${shape.mono}` : ""}.`);
   },
 );
 
@@ -342,7 +357,7 @@ const setShape = tool(
     polygon: Type.Optional(
       Type.Object({ cx: Type.Number(), cy: Type.Number(), radius: Type.Number(), sides: Type.Integer({ minimum: 3 }), rotation: Type.Optional(Type.Number()) }),
     ),
-    fill: Type.Optional(Type.Boolean({ description: "Refill all shapes now (replaces hand edits). Default true." })),
+    fill: Type.Optional(Type.Boolean({ description: "Refill dots now (replaces hand edits). Default true except for Mosaic." })),
     ...ShapeColorParams,
   }),
   async (args, api, context) => {
@@ -359,12 +374,12 @@ const setShape = tool(
       id ||= `s${icon.shapes.length + 1}`;
       while (!args.id && icon.shapes.some((s) => s.id === id)) id = `s${Number(id.slice(1)) + 1}`;
       const old = icon.shapes.find((s) => s.id === id);
-      const shape = withShapeColors({ id, op: args.op ?? "add", corners, ...(old?.color && { color: old.color }), ...(old?.edge && { edge: old.edge }), ...(old?.mono && { mono: old.mono }), ...(old?.solid && { solid: old.solid }) }, args);
+      const shape = withShapeColors({ id, op: args.op ?? "add", corners, ...(old?.tone !== undefined && {tone: old.tone}), ...(old?.color && { color: old.color }), ...(old?.edge && { edge: old.edge }), ...(old?.mono && { mono: old.mono }), ...(old?.solid && { solid: old.solid }) }, args);
       const shapes = icon.shapes.some((s) => s.id === id)
         ? icon.shapes.map((s) => (s.id === id ? shape : s))
         : [...icon.shapes, shape];
       const next = { ...icon, shapes, angles: args.ellipse ? icon.angles : rememberAngles(icon, corners) };
-      return args.fill === false ? next : { ...next, dots: fillShapes(next, shapes) };
+      return (args.fill ?? (icon.style !== "mosaic")) ? { ...next, dots: fillShapes(next, shapes) } : next;
     });
     const shape = icon.shapes.find((s) => s.id === id)!;
     const outside = shape.corners.some((c) => c.x < 0 || c.y < 0 || c.x > icon.box || c.y > icon.box);
@@ -420,7 +435,7 @@ else if (args.ellipse) top = ellipse(args.ellipse.cx, args.ellipse.cy, args.elli
       const rest = icon.shapes.filter((s) => s.solid !== id);
       const shapes = at < 0 ? [...rest, ...faces] : [...rest.slice(0, at), ...faces, ...rest.slice(at)];
       const next = { ...icon, shapes, angles: args.ellipse ? icon.angles : rememberAngles(icon, top) };
-      return args.fill === false ? next : { ...next, dots: fillShapes(next, shapes) };
+      return (args.fill ?? (icon.style !== "mosaic")) ? { ...next, dots: fillShapes(next, shapes) } : next;
     });
     const faces = icon.shapes.filter((s) => s.solid === id);
     return done(icon, `Solid ${id}: ${faces.map((f) => f.id).join(", ")}; top corners ${faces[0]!.corners.length > 8 ? `${faces[0]!.corners.length} points` : faces[0]!.corners.map((c) => `(${c.x}, ${c.y})`).join(" ")}.`);
@@ -436,7 +451,7 @@ const removeShape = tool(
       const gone = (s: Shape) => s.id === args.id || s.solid === args.id;
       if (!icon.shapes.some(gone)) throw new Error(`No shape ${args.id}.`);
       const shapes = icon.shapes.filter((s) => !gone(s));
-      return { ...icon, shapes, dots: args.fill === false ? icon.dots : fillShapes(icon, shapes) };
+      return { ...icon, shapes, dots: (args.fill ?? (icon.style !== "mosaic")) ? fillShapes(icon, shapes) : icon.dots };
     });
     return done(icon, `Removed shape ${args.id}.`);
   },
@@ -454,6 +469,36 @@ const fill = tool(
       return withMark(icon, which, { ...mark, dots: keepColors(fillShapes(mark, shapes), mark.dots, mark.grid.pitch) });
     });
     return done(icon, "Filled.", which);
+  },
+);
+
+const fitDotsTool = tool(
+  "fit_dots",
+  "Refill a dotted mark on a fixed grid, tapering dots along curves, cuts and overlapping colors. Front shapes get priority. Replaces dot edits. Use fill for straight rows or small marks.",
+  Type.Object({}),
+  async (_args, api, context) => {
+    const icon = await editIcon(api, context, (icon) => {
+      if (icon.style !== "dotted" || !icon.shapes.some((s) => s.op === "add")) throw new Error("Fit dots needs a dotted mark with outlines.");
+      return { ...icon, dots: fitDots(icon, icon.shapes) };
+    });
+    return done(icon, "Fitted dots to outlines.");
+  },
+);
+
+const startExample = tool(
+  "start_example",
+  "Start an editable example on a blank canvas. All styles support orbit (ringed planet). Mosaic also supports cherry, boo (ghost), tempo (music), sundown and papillon (butterfly). Use for matching subjects.",
+  Type.Object({ name: Type.Union(MOSAIC_NAMES.map((name) => Type.Literal(name))) }),
+  async (args, api, context) => {
+    const icon = await editIcon(api, context, (icon) => {
+      if (icon.shapes.length || icon.dots.length || icon.small) throw new Error("Start an example on an empty canvas.");
+      if (icon.style !== "mosaic" && args.name !== "orbit") throw new Error("This example is available in Mosaic.");
+      const example = icon.style === "mosaic" ? mosaicExample(args.name) : orbitExample(icon.style);
+      if (icon.name !== "Untitled") example.name = icon.name;
+      return { ...example, stylePicked: icon.stylePicked };
+    });
+    if (icon.style === "mosaic") return text(iconReport(icon, false));
+    return text(`Loaded Orbit in ${icon.style}. Keep the custom dots with fill: false on shape edits. Use set_emblem texture 0.76 for Emblem & Dots or 0 for Emblem when switching.`);
   },
 );
 
@@ -754,7 +799,7 @@ const setFinish = tool(
 
 const setTile = tool(
   "set_tile",
-  `Set the app icon tile behind the mark. shape: ${TILE_SHAPES.join(", ")} (squircle = Apple-like continuous corners; exports pick the right shape per platform anyway). from/to: background gradient colors (top-left → bottom-right). glow: a warm light behind the mark (#hex or null). rim: thin light edge. corner_dots: faint dot field in two corners fading toward the center (it recedes at small sizes). scale: share of the tile the mark's box takes (0.3–0.95).`,
+  `Set the app icon tile behind the mark. shape: ${TILE_SHAPES.join(", ")} (squircle = Apple-like continuous corners; exports pick the right shape per platform anyway). from/to: background gradient colors (top-left → bottom-right). glow: a warm light behind the mark (#hex or null). rim: thin light edge. corner_dots: keep on for all styles unless a plain tile is requested, fills the edges and fades toward the center (it recedes at small sizes). scale: share of the tile the mark's box takes (0.3–0.95).`,
   Type.Object({
     shape: Type.Optional(Type.Union(TILE_SHAPES.map((s) => Type.Literal(s)))),
     from: Type.Optional(Type.String()),
@@ -784,6 +829,22 @@ const setTile = tool(
     }));
     const t = icon.tile;
     return text(`Tile: ${t.shape}, ${t.from} → ${t.to}, glow ${t.glow ?? "none"}, rim ${t.rim}, corner dots ${t.cornerDots}, mark scale ${t.scale}.`);
+  },
+);
+
+const setMosaic = tool(
+  "set_mosaic",
+  "Tune the Mosaic tile grid. Set tone on individual outlines with set_shape or color_shape. Use set_colors for ink and set_tile for paper.",
+  Type.Object({
+    cells: Type.Optional(Type.Integer({ minimum: 12, maximum: 96, description: "Cells across the entire tile, default 48. Small exports simplify automatically." })),
+    glyphs: Type.Optional(Type.Union(GLYPHS.map((name) => Type.Literal(name)))),
+  }),
+  async (args, api, context) => {
+    const icon = await editIcon(api, context, (icon) => {
+      if (icon.style !== "mosaic") throw new Error("Choose Mosaic with set_style first.");
+      return { ...icon, mosaic: { ...icon.mosaic, ...args } };
+    });
+    return done(icon, "Updated Mosaic.");
   },
 );
 
@@ -830,7 +891,18 @@ const setStyle = tool(
   `Choose the icon's style: ${Object.values(STYLES).map((s) => `${s.id} (${s.summary})`).join("; ")}. Read the style's skill before designing in it.`,
   Type.Object({ style: Type.Union(Object.keys(STYLES).map((s) => Type.Literal(s))) }),
   async (args, api, context) => {
-    await editIcon(api, context, (icon) => ({ ...icon, style: args.style }));
+    await editIcon(api, context, (icon) => {
+      if (args.style === "mosaic" && icon.style !== "mosaic" && !hasMark(icon) && !icon.shapes.length && !icon.small) {
+        const base = blankIcon();
+        const defaults = blankIcon(icon.name, "mosaic");
+        // Preserve user customization when the model chooses the style after setting colors.
+        return { ...icon, style: args.style, finish: "flat",
+          colors: icon.colors.mark === base.colors.mark ? { ...icon.colors, mark: defaults.colors.mark } : icon.colors,
+          tile: Object.keys(base.tile).every((key) => icon.tile[key as keyof Icon["tile"]] === base.tile[key as keyof Icon["tile"]]) ? defaults.tile : icon.tile };
+      }
+      const dots = args.style === "dotted" && !icon.dots.length && icon.shapes.length ? fillShapes(icon, icon.shapes) : icon.dots;
+      return { ...icon, style: args.style, dots };
+    });
     return text(`Style: ${args.style}. Skill: ${STYLES[args.style]!.skill}.`);
   },
 );
@@ -850,7 +922,7 @@ const undo = tool("undo", "Undo the last change to the icon.", Type.Object({}), 
 
 const preview = tool(
   "preview",
-  `Look at the icon as PNGs. kinds: menubar (the glyph at true pixels for 16 and 18 pt at 1x and 2x: black template on a light bar, white on a dark bar, and the colored variant), tile (the app icon at 16–256 px on light and dark), construction (the mark large with grid points and outlines). Default: all three. Use it after every meaningful change and judge legibility at the smallest sizes.`,
+  `Look at the icon as PNGs. kinds: menubar (the glyph at true pixels for 16 and 18 pt at 1x and 2x: black template on a light bar, white on a dark bar, and the colored variant), tile (the app icon at 16–256 px on light and dark), construction (the mark large with grid points and outlines). Default: those three. Request detail for the finished icon at 512 px without construction guides. Use it after every meaningful change and judge legibility at the smallest sizes.`,
   Type.Object({
     kinds: Type.Optional(Type.Array(Type.Union(PREVIEW_KINDS.map((k) => Type.Literal(k))), { minItems: 1 })),
     points: Type.Optional(Type.Array(Type.Integer({ minimum: 8, maximum: 64 }), { description: "Menu bar sizes in pt. Default [16, 18].", maxItems: 4 })),
@@ -858,7 +930,7 @@ const preview = tool(
   async (args, api, context) => {
     const icon = await readIcon(api, context);
     if (!hasMark(icon)) return text("The icon is empty: no dots or shapes yet.");
-    const previews = renderPreviews(icon, args.kinds ?? PREVIEW_KINDS, args.points);
+    const previews = renderPreviews(icon, args.kinds ?? DEFAULT_PREVIEWS, args.points);
     return {
       output: previews.flatMap((p) => [
         { type: "text" as const, text: p.caption },
@@ -906,11 +978,15 @@ How to work:
 - Ask at most one short question when the request is truly ambiguous; otherwise start designing.
 - Style: if the user picked one when starting (get_icon says so), keep it unless they ask for another. Otherwise choose the style that fits the request with set_style before designing. Switch styles whenever the user asks.
 - Read the skill of the icon's style before the first design step (read_skill), and follow its rules.
+- Keep background dots on unless the user asks for a plain tile. Mosaic uses its own full grid and flat paper (read mosaic-icons). For other styles read app-tile.
+- Mosaic: build layered outlines with set_shape and vary tone from 0 to 1. Use set_mosaic for grid density and glyphs. Skip dot editing. For a matching subject use start_example before customizing.
+- When shapes overlap, inspect both joins with preview kinds ["detail"]. A foreground edge must run uninterrupted across the shape behind it. In Dots, use fit_dots for curved boundaries and seams before hand edits. Preserve custom dots in examples. Leave the regular interior spacing open.
+- Outside Mosaic, start_example({name:"orbit"}) has a multicolor planet and ring. Use it when the user asks for that example or a multicolor planet.
 - Build marks from straight-edged outlines (set_shape) with measured edge angles. In the dotted style the fill then places the dots and hand edits come after; in the emblem style the outlines are the mark.
 - Volume (isometric blocks, boards, coins, cylinders): add_solid, never faces drawn as separate shapes; they each get their own rim and fall apart into flat tiles.
 - After each meaningful change, call preview and look: judge the silhouette, the smallest sizes in real pixels, and both light and dark menu bars. Fix what you see before you report.
 - Name the icon early (rename).
-- Colors: set_colors sets the mark color; color_shape gives a shape its own color in every style (a gold star with purple trails); paint_dots gives any set of dots its own color (a disc, a ring, a region). Multicolor marks are fine in every style.
+- Default to one base color for the whole mark (set_colors). Use shading, texture and negative space for detail. Add distinct hues with color_shape or paint_dots only when the user requests them or supplies a multicolor reference. Preserve existing colors on edits.
 - Images the user attaches are references (a sketch, a logo, a screenshot, a mood): take shape, proportions and colors from them, rebuild the mark with your tools, and compare your previews against them.
 - Before telling the user something can't be done, check your tools again. If it truly can't, do the closest thing and say what's missing.
 - Keep replies short: what you changed and what you saw. Don't dump coordinates unless asked.`;
@@ -931,6 +1007,8 @@ export const iconExtension = defineExtension({
     colorShape,
     removeShape,
     fill,
+    fitDotsTool,
+    startExample,
     addDots,
     removeDots,
     editDots,
@@ -944,6 +1022,7 @@ export const iconExtension = defineExtension({
     setFinish,
     setTile,
     setEmblem,
+    setMosaic,
     rename,
     undo,
     preview,
