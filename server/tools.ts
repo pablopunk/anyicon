@@ -34,7 +34,7 @@ import { fitDots } from "../src/icon/taper";
 import { isoRect, solidFaces } from "../src/icon/solid";
 import { blankIcon, emblemOf, FINISHES, GLYPHS, hasMark, isEmblem, type Icon, isColor, type Mark, MONO, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
-import { IconDoc, LibraryDoc, plain } from "./docs";
+import { IconDoc, LibraryDoc, type LibraryItem, plain } from "./docs";
 import { exportZipAsync } from "./export-pool";
 import { DEFAULT_PREVIEWS, PREVIEW_KINDS, renderPreviews } from "./preview";
 import { svgPixels } from "./raster";
@@ -50,6 +50,14 @@ export async function readIcon(api: Pick<Api, "commit" | "conversationId">, cont
   return api.commit(async (tx) => plain((await tx.doc(IconDoc, api.conversationId)).icon), context);
 }
 
+function updateLibraryItem(items: LibraryItem[], id: number, title: string) {
+  const item = items.find((entry) => entry.id === id);
+  if (!item) return;
+  // The thumbnail URL uses this timestamp, including when two edits land in one millisecond.
+  item.updatedAt = Math.max(Date.now(), item.updatedAt + 1);
+  if (item.title !== title) item.title = title;
+}
+
 /** Change the icon in one commit: remember the old one for undo and touch the library entry. */
 async function editIcon(api: Api, context: Context, change: (icon: Icon) => Icon): Promise<Icon> {
   return api.commit(async (tx) => {
@@ -59,11 +67,7 @@ async function editIcon(api: Api, context: Context, change: (icon: Icon) => Icon
     doc.past = [...plain(doc.past), before].slice(-UNDO_DEPTH);
     doc.icon = after;
     const library = await tx.doc(LibraryDoc);
-    const item = library.items.find((entry) => entry.id === Number(api.conversationId));
-    if (item) {
-      item.updatedAt = Date.now();
-      if (item.title !== after.name) item.title = after.name;
-    }
+    updateLibraryItem(library.items, Number(api.conversationId), after.name);
     return after;
   }, context);
 }
@@ -920,6 +924,8 @@ const undo = tool("undo", "Undo the last change to the icon.", Type.Object({}), 
     if (!previous) throw new Error("Nothing to undo.");
     doc.past = past;
     doc.icon = previous;
+    const library = await tx.doc(LibraryDoc);
+    updateLibraryItem(library.items, Number(api.conversationId), previous.name);
     return previous;
   }, context);
   return done(icon, "Undone.");

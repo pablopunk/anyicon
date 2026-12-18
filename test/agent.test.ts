@@ -58,6 +58,30 @@ describe("the agent builds an icon with its tools", () => {
     await expect(icons.create(agent, "account:test", "nope")).rejects.toThrow(/No style/);
   });
 
+  it("refreshes the library thumbnail revision when an edit is undone", async () => {
+    const id = await icons.create(agent, "account:test", "dotted");
+    const target = (await harness.conversation(id as ConversationId, BACKGROUND))!;
+    const original = await icons.icon(id);
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("rename", { name: "Temporary title" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Renamed.")),
+    ]);
+    await icons.send(agent, id, "Rename it", "thumbnail-rename");
+    await target.waitForIdle(BACKGROUND);
+    const renamed = (await icons.library()).find((item) => item.id === id)!;
+    expect(renamed.title).toBe("Temporary title");
+
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("undo", {})], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Undone.")),
+    ]);
+    await icons.send(agent, id, "Undo the rename", "thumbnail-undo");
+    await target.waitForIdle(BACKGROUND);
+    const restored = (await icons.library()).find((item) => item.id === id)!;
+    expect(restored.title).toBe(original.name);
+    expect(restored.updatedAt).toBeGreaterThan(renamed.updatedAt);
+  });
+
   const examples = Object.keys(STYLES).flatMap(style => EXAMPLE_NAMES.map(name => ({ style, name })));
   it.each(examples)("opens $name in $style with editable geometry and one ink", async ({ style, name }) => {
     faux.setResponses([

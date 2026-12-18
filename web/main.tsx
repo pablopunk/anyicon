@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { hasMark } from "../src/icon/model";
 import { boltThumbnail } from "../src/icon/samples";
 import { STYLES } from "../src/icon/styles/index";
 import { Chat, Composer, STARTERS } from "./chat";
@@ -64,6 +63,26 @@ function RailButton({ label, side, onClick, children }: { label: string; side: "
   );
 }
 
+function RailThumbnail({ src }: { src: string }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <>
+      {!loaded && <span className="absolute inset-0 rounded-[inherit] border border-dashed bg-muted/50" />}
+      <img
+        src={src}
+        alt=""
+        width={44}
+        height={44}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(false)}
+        className={cn("size-full", !loaded && "opacity-0")}
+      />
+    </>
+  );
+}
+
 function Rail({ live, id, onVariant, onDelete, onSettings }: {
   live: LiveState;
   id: number | null;
@@ -113,15 +132,11 @@ function Rail({ live, id, onVariant, onDelete, onSettings }: {
                       onFocus={() => prefetch(item.id)}
                       onPointerDown={() => prefetch(item.id)}
                       className={cn(
-                        "grid size-11 place-items-center rounded-[0.9rem] transition-all hover:scale-105 max-md:size-9 max-md:rounded-[0.75rem]",
+                        "relative grid size-11 place-items-center rounded-[0.9rem] transition-all hover:scale-105 max-md:size-9 max-md:rounded-[0.75rem]",
                         item.id === id ? "drop-shadow-[0_6px_14px_var(--glow)]" : "opacity-55 saturate-50 hover:opacity-100 hover:saturate-100",
                       )}
                     >
-                      {item.icon && hasMark(item.icon) ? (
-                        <IconImage icon={item.icon} size={44} variant="full" className="max-md:size-9!" />
-                      ) : (
-                        <span className="size-11 rounded-[0.9rem] border border-dashed bg-muted/50 max-md:size-9 max-md:rounded-[0.75rem]" />
-                      )}
+                      <RailThumbnail key={item.updatedAt} src={`/api/icons/${item.id}/thumbnail.png?v=${item.updatedAt}`} />
                     </a>
                   </TooltipTrigger>
                 </ContextMenuTrigger>
