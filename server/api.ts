@@ -7,9 +7,10 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { WatchHandle } from "@earendil-works/pi-durable";
 import type { WebSocket } from "ws";
-import type { Icon } from "../src/icon/model";
+import { hasMark, type Icon } from "../src/icon/model";
 import type { Analytics } from "./analytics";
-import { exportZipAsync } from "./export-pool";
+import type { LibraryItem } from "./docs";
+import { exportZipAsync, thumbnailPngAsync } from "./export-pool";
 import { type Agent, HttpError, type Icons } from "./icons";
 import { latestSol, THINKING } from "./model-choice";
 import type { User, Users } from "./users";
@@ -87,12 +88,15 @@ export function createApi(deps: Deps) {
     if (!item || !visible(user, item)) throw new HttpError(404, "No such icon.");
   }
 
+  function visibleLibrary(user: User, items: LibraryItem[]) {
+    return items.filter((item) => item.deletedAt === undefined && visible(user, item)).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
   async function libraryWithIcons(user: User) {
-    const items = (await icons.library()).filter((item) => item.deletedAt === undefined && visible(user, item));
-    const withIcons = await Promise.all(
+    const items = visibleLibrary(user, await icons.library());
+    return Promise.all(
       items.map(async (item) => ({ ...item, icon: await icons.icon(item.id).catch(() => null) })),
     );
-    return withIcons.sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   /** The account's newest Sol at medium thinking; with the shared dev model, that one. */
@@ -154,6 +158,13 @@ export function createApi(deps: Deps) {
       return send(response, 200, { ok: true });
     }
     if (action === "icon" && method === "GET") return send(response, 200, await icons.icon(id));
+    if (action === "thumbnail.png" && method === "GET") {
+      const icon = await icons.icon(id);
+      if (!hasMark(icon)) return response.writeHead(204).end();
+      const png = await thumbnailPngAsync(icon);
+      response.writeHead(200, { "content-type": "image/png", "content-length": png.length });
+      return response.end(png);
+    }
     if (action === "snapshot" && method === "GET") return send(response, 200, await icons.snapshot(id));
     if (action === "messages" && method === "POST") {
       const { text = "", requestId, images: raw } = (await body(request)) as { text?: string; requestId?: string; images?: unknown };
@@ -234,8 +245,7 @@ export function createApi(deps: Deps) {
 
   /** One socket per browser tab: the library always, plus the open icon's conversation view and icon document. */
   async function live(socket: WebSocket, request: IncomingMessage) {
-    const user = await users.identify(request).catch(() => null);
-    if (!user) return socket.close(4401, "Reload the page.");
+    const identified = users.identify(request).catch(() => null);
     const out = (message: unknown) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
     };
@@ -247,10 +257,6 @@ export function createApi(deps: Deps) {
       await Promise.all(old.map((w) => w.stop()));
     };
 
-    const library = await icons.watchLibrary();
-    out({ type: "library", items: await libraryWithIcons(user) });
-    library?.start(async () => out({ type: "library", items: await libraryWithIcons(user) }));
-
     socket.on("message", async (raw) => {
       let sub: number | undefined;
       try {
@@ -261,10 +267,15 @@ export function createApi(deps: Deps) {
         const mine = ++generation;
         await stopAll();
         if (message.type !== "open" || message.id === undefined) return;
+        const user = await identified;
+        if (!user || mine !== generation) return;
         const id = message.id;
         await assertOwns(user, id);
         const view = await icons.watchConversation(id);
-        const icon = await icons.watchIcon(id);
+        const icon = await icons.watchIcon(id).catch(async (error) => {
+          await view.stop();
+          throw error;
+        });
         if (mine !== generation) {
           await view.stop();
           await icon?.stop();
@@ -281,11 +292,33 @@ export function createApi(deps: Deps) {
         out({ type: "error", sub, error: error instanceof Error ? error.message : String(error) });
       }
     });
+    let library: Awaited<ReturnType<Icons["watchLibrary"]>>;
     socket.on("close", () => {
       generation++;
       void stopAll();
       void library?.stop();
     });
+
+    try {
+      const user = await identified;
+      if (socket.readyState !== socket.OPEN) return;
+      if (!user) return socket.close(4401, "Reload the page.");
+      const watch = await icons.watchLibrary();
+      if (socket.readyState !== socket.OPEN) {
+        await watch?.stop();
+        return;
+      }
+      library = watch;
+      const sendLibrary = (value: { items: LibraryItem[] } | null) => {
+        const items = visibleLibrary(user, value?.items ?? []).map(({ id, title, updatedAt, forkOf }) => ({ id, title, updatedAt, forkOf }));
+        out({ type: "library", items });
+      };
+      sendLibrary(watch?.value ?? null);
+      watch?.start(async (value) => sendLibrary(value));
+    } catch (error) {
+      console.error("anyicon library:", error);
+      socket.close(1011, "Could not load the library.");
+    }
   }
 
   return { handle, live };

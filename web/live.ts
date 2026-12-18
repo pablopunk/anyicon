@@ -11,7 +11,7 @@ import type { ConversationView } from "@earendil-works/pi-durable";
 import { useSyncExternalStore } from "react";
 import type { Icon } from "../src/icon/model";
 
-export type LibraryEntry = { id: number; title: string; updatedAt: number; forkOf?: number; icon: Icon | null };
+export type LibraryEntry = { id: number; title: string; updatedAt: number; forkOf?: number };
 
 export type LiveState = {
   connected: boolean;
@@ -51,8 +51,6 @@ function settled(view: ConversationView | null): ConversationView | null {
   const { "pi.live": _, ...docs } = view.docs;
   return { ...view, docs };
 }
-
-const libraryIcon = (id: number) => state.library?.find((item) => item.id === id)?.icon ?? null;
 
 // ---- Socket ----
 
@@ -110,7 +108,7 @@ export function openIcon(id: number | null) {
   set({
     openId: id,
     view: settled(cached?.view ?? null),
-    icon: cached?.icon ?? (id === null ? null : libraryIcon(id)),
+    icon: cached?.icon ?? null,
     synced: false,
     error: null,
   });
