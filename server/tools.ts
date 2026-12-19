@@ -33,7 +33,7 @@ import { mosaicOf } from "../src/icon/styles/mosaic";
 import { orbitExample } from "../src/icon/orbit";
 import { fitDots } from "../src/icon/taper";
 import { isoRect, solidFaces } from "../src/icon/solid";
-import { blankIcon, emblemOf, FINISHES, GLYPHS, hasMark, isEmblem, type Icon, isColor, type Mark, MONO, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
+import { blankIcon, emblemOf, FINISHES, GLYPHS, hasMark, isEmblem, type Icon, isColor, type Mark, MONO, MOSAIC_SURFACES, type Point, type Shape, TILE_SHAPES } from "../src/icon/model";
 import { STYLES, styleOf } from "../src/icon/styles/index";
 import { IconDoc, LibraryDoc, type LibraryItem, plain } from "./docs";
 import { exportZipAsync } from "./export-pool";
@@ -111,8 +111,8 @@ function pixelFacts(mark: Mark, pixels: number): string {
 function markSummary(icon: Icon, which: Which): string {
   const mark = markOf(icon, which);
   if (icon.style === "mosaic" && which === "full") {
-    const { cells, glyphs, gradient } = mosaicOf(icon);
-    const base = `Mosaic: box ${icon.box}, ${cells} × ${cells} ${glyphs} grid, ${icon.shapes.length} outlines. Tone 0 is paper, 1 is full ink. Small sizes adapt automatically.`;
+    const { cells, glyphs, surface, gradient } = mosaicOf(icon);
+    const base = `Mosaic: box ${icon.box}, ${cells} × ${cells} ${glyphs} grid, surface ${surface}, ${icon.shapes.length} outlines. Tone 0 is paper, 1 is full ink. Small sizes adapt automatically.`;
     return gradient ? `${base}\nMosaic gradient: ${JSON.stringify(gradient)}` : base;
   }
   const rows = rowsOfDots(mark);
@@ -494,7 +494,7 @@ const fitDotsTool = tool(
 
 const startExample = tool(
   "start_example",
-  "Start an editable example on a blank canvas in the current style. All four styles support orbit, cherry, boo, tempo, sundown and papillon. Mosaic also supports neon-disco, a round ball with a seven-color gradient on a midnight-purple bead field.",
+  "Start an editable example on a blank canvas in the current style. All four styles support orbit, cherry, boo, tempo, sundown and papillon. Mosaic also supports neon-disco, a round ball with a seven-color gradient on a midnight-purple field. Use set_mosaic to switch it between glass beads and flat tiles.",
   Type.Object({
     name: Type.Union(MOSAIC_NAMES.map((name) => Type.Literal(name))),
     multicolor: Type.Optional(Type.Boolean({ description: "Use the purple and gold Orbit variant only when requested. Available outside Mosaic." })),
@@ -846,8 +846,9 @@ const setTile = tool(
 
 const setMosaic = tool(
   "set_mosaic",
-  "Tune the Mosaic glass bead grid, glyphs and gradient. A gradient fills all outlines or dots that have no explicit color. Its from/to points use the same mark units as set_shape.",
+  "Tune the Mosaic surface, grid, glyphs and gradient. Surface glass draws round reflective beads by default. Surface tiles draws flat tesserae with a mostly square subject and sparse paper dots. The same outline and palette work on either surface. A gradient fills outlines or dots that have no explicit color. Its from/to points use the same mark units as set_shape.",
   Type.Object({
+    surface: Type.Optional(Type.Union(MOSAIC_SURFACES.map((name) => Type.Literal(name)))),
     cells: Type.Optional(Type.Integer({ minimum: 12, maximum: 96, description: "Cells across the entire tile, default 48. Small exports simplify automatically." })),
     glyphs: Type.Optional(Type.Union(GLYPHS.map((name) => Type.Literal(name)))),
     gradient: Type.Optional(Type.Union([
@@ -860,7 +861,7 @@ const setMosaic = tool(
     ])),
   }),
   async (args, api, context) => {
-    const { gradient, ...grid } = args;
+    const { gradient, ...settings } = args;
     if (gradient) {
       if (!gradient.colors.every(isColor)) throw new Error("Mosaic gradient colors must be #hex colors.");
       const length = Math.hypot(gradient.to.x - gradient.from.x, gradient.to.y - gradient.from.y);
@@ -868,7 +869,7 @@ const setMosaic = tool(
     }
     const icon = await editIcon(api, context, (icon) => {
       if (icon.style !== "mosaic") throw new Error("Choose Mosaic with set_style first.");
-      const mosaic = { ...icon.mosaic, ...grid };
+      const mosaic = { ...icon.mosaic, ...settings };
       if (gradient === null) delete mosaic.gradient;
       else if (gradient) mosaic.gradient = gradient;
       return { ...icon, mosaic };
@@ -1009,8 +1010,8 @@ How to work:
 - Ask at most one short question when the request is truly ambiguous; otherwise start designing.
 - Style: if the user picked one when starting (get_icon says so), keep it unless they ask for another. Otherwise choose the style that fits the request with set_style before designing. Switch styles whenever the user asks.
 - Read the skill of the icon's style before the first design step (read_skill), and follow its rules.
-- Keep background dots on unless the user asks for a plain tile. In Mosaic this setting continues the bead grid across the paper (read mosaic-icons). For other styles read app-tile.
-- Mosaic: use set_shape for the silhouette and set_mosaic for grid density, glyphs, and an editable color gradient. For a round mark, start with one ellipse with equal radii. Use start_example with name neon-disco for a round multicolor ball.
+- Keep background dots on unless the user asks for a plain tile. In Mosaic this setting continues the grid across the paper (read mosaic-icons). For other styles read app-tile.
+- Mosaic: use set_shape for the silhouette and set_mosaic for the surface, grid density, glyphs, and editable color gradient. Surface glass gives reflective beads and surface tiles gives flat tesserae. For a round mark, start with one ellipse with equal radii. Use start_example with name neon-disco for a round multicolor ball in either surface.
 - When shapes overlap, inspect both joins with preview kinds ["detail"]. A foreground edge must run uninterrupted across the shape behind it. In Dots, use fit_dots for curved boundaries and seams before hand edits. Preserve custom dots in examples. Leave the regular interior spacing open.
 - On a blank canvas, start_example offers six editable subjects in every style. Use the multicolor option only for a requested purple and gold Orbit outside Mosaic.
 - Build marks from straight-edged outlines (set_shape) with measured edge angles. In the dotted style the fill then places the dots and hand edits come after; in the emblem style the outlines are the mark.

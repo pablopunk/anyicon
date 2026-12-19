@@ -168,13 +168,28 @@ describe("the agent builds an icon with its tools", () => {
     await (await harness.conversation(custom as ConversationId, BACKGROUND))!.waitForIdle(BACKGROUND);
     expect(await icons.icon(custom)).toEqual({ ...example, stylePicked: true });
 
+    for (const surface of ["tiles", "glass"] as const) {
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("set_mosaic", { surface })], { stopReason: "toolUse" }),
+        fauxAssistantMessage([fauxToolCall("get_icon", {})], { stopReason: "toolUse" }),
+        (context) => {
+          const last = context.messages.at(-1) as { content: { type: string; text?: string }[] };
+          expect(last.content.some((part) => part.text?.includes(`surface ${surface}`))).toBe(true);
+          return fauxAssistantMessage(fauxText("Changed the Mosaic surface."));
+        },
+      ]);
+      await icons.send(agent, id, `Switch Mosaic to ${surface}`, `neon-disco-${surface}`);
+      await target.waitForIdle(BACKGROUND);
+      expect(await icons.icon(id)).toEqual({ ...example, stylePicked: true, mosaic: { ...example.mosaic, surface } });
+    }
+
     faux.setResponses([
       fauxAssistantMessage([fauxToolCall("set_mosaic", { gradient: null })], { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxText("Cleared the gradient.")),
     ]);
     await icons.send(agent, id, "Use a single color", "neon-disco-monochrome");
     await target.waitForIdle(BACKGROUND);
-    expect((await icons.icon(id)).mosaic).toEqual({ cells: 56, glyphs: "mixed" });
+    expect((await icons.icon(id)).mosaic).toEqual({ cells: 56, glyphs: "mixed", surface: "glass" });
   });
 
   it("builds an original Mosaic from the skill's crescent recipe", async () => {

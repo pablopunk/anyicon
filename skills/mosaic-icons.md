@@ -1,18 +1,20 @@
 ---
 name: mosaic-icons
-description: Design Mosaic app icons using a continuous grid of glass beads. Covers original marks, editable examples, ink coverage and small-size checks.
+description: Design Mosaic app icons using glass beads or flat tiles. Covers original marks, editable examples, ink coverage and small-size checks.
 ---
 
 # Mosaic
 
-One grid of glass beads covers the tile. Slightly larger beads make the silhouette. Use a few related shades across
-the field and let the soft reflection on each bead carry the detail. Squint at the preview to check the silhouette.
+One grid covers the tile. Choose `set_mosaic {"surface":"glass"}` for reflective round beads with a modest change
+in size between paper and subject. Choose `set_mosaic {"surface":"tiles"}` for crisp flat tesserae with a dense,
+mostly square subject and tiny paper dots. Both surfaces use the same outlines, glyph controls and gradient.
+Squint at the preview to check the silhouette.
 
 ## Start
 
 Keep the user's selected style. For a new Mosaic icon choose `set_style {"style":"mosaic"}` if needed.
 Read `get_icon` before editing existing work. The default box is 32 units, the grid is 48 cells across the tile
-and the finish setting is flat. The glass shading is built into Mosaic. Grid density is independent of the outline coordinates.
+and the finish setting is flat. Choose the surface with `set_mosaic`. Grid density is independent of the outline coordinates.
 
 For a matching subject on an empty canvas, call `start_example` with the lowercase name and customize the
 result. Each example consists of normal named outlines. Use `get_icon` for their bounds and tones, or
@@ -32,8 +34,8 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
 
 1. Pick contrasting ink and paper colors. Set the ink and reflected highlight with `set_colors` (mark and
    accent). Set the paper and silhouette with `set_tile`. Use matching from and to for a uniform paper
-   color, or pick two related shades for a gradient. The corner_dots setting enables the glass beads on the
-   paper. Start near scale 0.9–0.95 when the outlines have their own margins.
+   color, or pick two related shades for a gradient. The corner_dots setting extends the chosen grid across
+   the paper. Start near scale 0.9–0.95 when the outlines have their own margins.
 2. Draw the main silhouette with `set_shape`. Use ellipses, polygons, corners or curved steps. Keep important
    strokes and openings at least two cells wide at 32 px (about 3.4 box units at the default scale).
 3. Paint from back to front. Give each add shape a `tone` from 0 to 1. Start with 0.9–1 for the silhouette,
@@ -44,8 +46,9 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
    coordinates. Set an outline's color explicitly for details that should keep their own ink. Pass `gradient: null`
    to return to the mark ink.
 4. Tune the texture with `set_mosaic {"cells":48,"glyphs":"mixed"}`. Try 28–36 for a chunky mark or 56–72
-   for fine shading. Mixed uses round beads with reflections that follow the broad light. Dots uses round beads
-   with even reflections. Squares, glyphs and strokes give the mark alternate shapes. The renderer samples the outlines on export.
+   for fine shading. On glass, mixed uses round beads with reflections that follow the broad light. Dots uses
+   round beads with even reflections. On flat tiles, mixed uses squares in dense areas and simpler marks at
+   the edges. Squares, glyphs and strokes give the mark alternate shapes. The renderer samples the outlines on export.
    Skip set_grid, fill, fit_dots, individual dot edits and make_small for outline-based Mosaic marks.
 5. Check `preview {"kinds":["detail","tile","menubar"]}`. At 512 px look for a continuous grid and smooth
    transitions. At 32 and 16 px check that gaps still separate the parts. Widen a cramped opening or simplify
@@ -55,8 +58,10 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
 ## Neon Disco
 
 On an empty Mosaic canvas, call `start_example {"name":"neon-disco"}`. It loads a single editable circle,
-a midnight-purple bead field and a gradient from coral to teal. Call `get_icon` to read the gradient, then
-use `set_mosaic` to change the colors or direction and `set_shape` with id `ball` to resize the outline.
+a midnight-purple field and a gradient from coral to teal. Use `set_mosaic {"surface":"tiles"}` for the
+flat-tile version and `set_mosaic {"surface":"glass"}` to switch back to beads. Call `get_icon` to read
+the current surface and gradient. Use `set_mosaic` to change the colors or direction and `set_shape`
+with id `ball` to resize the outline.
 
 To build the same theme from scratch on a blank 32-unit canvas, call these tools in order.
 

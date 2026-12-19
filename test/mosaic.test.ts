@@ -165,6 +165,22 @@ describe("Mosaic", () => {
     expect(late[2]).toBeGreaterThan(late[0]);
   });
 
+  it("uses the same Neon Disco outline and colour gradient for flat tiles and glass beads", () => {
+    const glass = mosaicExample("neon-disco");
+    const tiles: Icon = { ...glass, mosaic: { ...glass.mosaic, surface: "tiles" } };
+    const svg = (icon: Icon) => iconSvg(icon, { size: 512 });
+    expect(svg(glass)).toContain("<pattern ");
+    expect(svg(tiles)).not.toContain("<pattern ");
+    expect(markSourceSvg(tiles, "full")).toBe(markSourceSvg(glass, "full"));
+    for (const icon of [tiles, glass]) {
+      const pixels = svgPixels(svg(icon), 512);
+      const [warmRed, , warmBlue] = pixel(pixels, 153, 184);
+      const [coolRed, , coolBlue] = pixel(pixels, 358, 327);
+      expect(warmRed).toBeGreaterThan(warmBlue);
+      expect(coolBlue).toBeGreaterThan(coolRed);
+    }
+  });
+
   it("uses saved dot colors when there are no outlines", () => {
     const icon = neonDisco();
     icon.shapes = [];

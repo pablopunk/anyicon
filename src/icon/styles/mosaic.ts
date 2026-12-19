@@ -1,9 +1,9 @@
-/** The glass and the paper share a single grid. */
+/** The mark and the paper share a single grid. */
 import { crossings, round } from "../geometry";
 import type { Icon, Mark, Mosaic } from "../model";
 import type { MarkPaint, MarkSvg, Style } from "./index";
 
-export const mosaicOf = (icon: Icon): Mosaic => ({ cells: 48, glyphs: "mixed", ...icon.mosaic });
+export const mosaicOf = (icon: Icon): Mosaic => ({ cells: 48, glyphs: "mixed", surface: "glass", ...icon.mosaic });
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const hash = (x: number, y: number) => {
@@ -46,7 +46,8 @@ function sample(mark: Mark, icon: Icon, paint: MarkPaint, { n, start, step }: Gr
     // Hand-drawn or traced marks can have dots without construction outlines.
     for (const [i, dot] of mark.dots.entries()) {
       // In color, widen the glass slightly around closely spaced dots so their reflections meet.
-      const radius = paint.uniform ? dot.r : Math.max(dot.r, Math.min(dot.r * 1.4, mark.grid.pitch * 0.58));
+      const glass = !paint.uniform && icon.mosaic?.surface !== "tiles";
+      const radius = glass ? Math.max(dot.r, Math.min(dot.r * 1.4, mark.grid.pitch * 0.58)) : dot.r;
       for (let row = slot(dot.y - radius); row < slot(dot.y + radius); row++) {
         const dy = start + ((row + 0.5) * step) / 5 - dot.y;
         const dx = Math.sqrt(Math.max(0, radius ** 2 - dy ** 2));
@@ -98,8 +99,16 @@ function chooseGlyph(tone: number, rand: number, mode: Mosaic["glyphs"], small: 
   return rand < 0.77 ? "triangle" : "dots";
 }
 
+function flatGlyph(grid: Grid, i: number, j: number, tone: number, mode: Mosaic["glyphs"], small: boolean) {
+  const { start, step } = grid;
+  const rand = hash(i, j);
+  const v = clamp((tone + (rand - 0.5) * 0.11 * (tone > 0 ? 1 : 0.15)) * (small ? 1.45 : 1));
+  const size = step * (small ? 0.09 + 0.91 * Math.sqrt(v) : mode === "glyphs" && v >= 0.08 ? 0.88 : 0.165 + 0.81 * v ** 0.7);
+  return glyph(chooseGlyph(v, rand, mode, small), start + (i + 0.5) * step, start + (j + 0.5) * step, size);
+}
+
 function renderTemplate(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid, mode: Mosaic["glyphs"], small: boolean): MarkSvg {
-  const { n, start, step } = grid;
+  const { n } = grid;
   const { field, layers } = sample(mark, icon, paint, grid);
   const path: string[] = [];
   for (let j = 0; j < n; j++) {
@@ -107,10 +116,7 @@ function renderTemplate(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid, mo
       let tone = 0;
       coverage(field, n, i, j, (index) => { tone += (layers[index]?.tone ?? 1) / 25; });
       if (tone < 0.04) continue;
-      const rand = hash(i, j);
-      const v = clamp((tone + (rand - 0.5) * 0.11) * (small ? 1.45 : 1));
-      const size = step * (small ? 0.09 + 0.91 * Math.sqrt(v) : mode === "glyphs" && v >= 0.08 ? 0.88 : 0.165 + 0.81 * v ** 0.7);
-      path.push(glyph(chooseGlyph(v, rand, mode, small), start + (i + 0.5) * step, start + (j + 0.5) * step, size));
+      path.push(flatGlyph(grid, i, j, tone, mode, small));
     }
   }
   return { defs: "", body: path.length ? `<path fill="${paint.color}" d="${path.join("")}"/>` : "" };
@@ -141,7 +147,7 @@ function addPath<Key>(groups: Map<Key, string[]>, key: Key, path: string) {
   else groups.set(key, [path]);
 }
 
-function glassCells(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid) {
+function coloredCells(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid) {
   const { field, layers } = sample(mark, icon, paint, grid);
   const inks = (icon.shapes.length ? layers : mark.dots).map((layer) => layer.color ? ink(layer.color) : undefined);
   const fallback = ink(paint.color);
@@ -206,23 +212,30 @@ function beadPattern(id: string, start: number, step: number, accent: RGB) {
   );
 }
 
-function renderBeads(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid, mode: Mosaic["glyphs"], pixels: number): MarkSvg {
+function renderColor(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid, mosaic: Mosaic, pixels: number): MarkSvg {
   const { n, start, step } = grid;
   const { id } = paint;
   const tiny = pixels <= 32;
   const detail = clamp((pixels - 32) / 64);
   const paper = paint.tileScale !== undefined && icon.tile.cornerDots;
+  const { glyphs: mode, surface } = mosaic;
   const paperFrom = ink(icon.tile.from).rgb;
   const paperTo = ink(icon.tile.to).rgb;
   const accent = ink(paint.accent).rgb;
   const main = ink(paint.color).rgb;
-  const cells = glassCells(mark, paint, icon, grid);
+  const cells = coloredCells(mark, paint, icon, grid);
   const fills = new Map<string, string[]>();
   const reflections = new Map<number, string[]>();
   for (const [at, cell] of cells.entries()) {
     const tone = cell.opacity < 0.02 ? 0 : clamp(cell.opacity);
     if (!paper && !tone) continue;
     const i = at % n, j = Math.floor(at / n);
+    const subject = tone ? nearbyColor(cells, i, j, n) : main;
+    const opacity = paper ? 1 : tone;
+    if (surface === "tiles") {
+      addPath(fills, `fill="${color(subject)}" opacity="${round(opacity, 2)}"`, flatGlyph(grid, i, j, tone, mode, pixels <= 64));
+      continue;
+    }
     const u = (i + 0.5) / n, v = (j + 0.5) / n;
     const x = start + (i + 0.5) * step, y = start + (j + 0.5) * step;
     // A diagonal wash lights the field in related shades, leaving the glass detail to the pattern.
@@ -230,10 +243,8 @@ function renderBeads(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid, mode:
     const light = Math.round(sweep * 6) / 6;
     const ground = mix(paperFrom, paperTo, Math.round((u + v) * 4) / 8);
     const paperInk = mix(ground, main, (tiny ? 0.15 : 0.23) + light * 0.14);
-    const subject = tone ? nearbyColor(cells, i, j, n) : main;
     const lit = mix(mix(subject, ground, (tiny ? 0.04 : 0.14) * (1 - light)), accent, 0.18 * light);
     const fill = color(paper ? mix(paperInk, lit, tiny ? Math.sqrt(tone) : tone) : lit);
-    const opacity = paper ? 1 : tone;
     const form = mode === "mixed" || tiny ? "dots" : chooseGlyph(tone, 0, mode, false);
     const size = step * ((tiny ? 0.70 : 0.62) + 0.22 * Math.sqrt(tone));
     const path = glyph(form, x, y, size);
@@ -254,17 +265,17 @@ function renderBeads(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid, mode:
 }
 
 function renderMark(mark: Mark, paint: MarkPaint, icon: Icon): MarkSvg {
-  const { cells, glyphs } = mosaicOf(icon);
+  const settings = mosaicOf(icon);
   const scale = paint.tileScale ?? 1;
   const pixels = (paint.pixels ?? Infinity) / scale;
   const small = pixels <= 64;
   const templateLimit = small ? Math.min(32, Math.max(12, Math.round(pixels))) : pixels < 128 ? 32 : Infinity;
-  const glassLimit = Math.max(Math.min(32, Math.round(pixels)), Math.floor(pixels / 2.5));
-  const limit = paint.uniform ? templateLimit : glassLimit;
-  const n = Math.max(1, Math.min(cells, limit));
+  const colorLimit = Math.max(Math.min(32, Math.round(pixels)), Math.floor(pixels / 2.5));
+  const limit = paint.uniform ? templateLimit : colorLimit;
+  const n = Math.max(1, Math.min(settings.cells, limit));
   const step = mark.box / (scale * n);
   const grid = { n, start: (mark.box - n * step) / 2, step };
-  return paint.uniform ? renderTemplate(mark, paint, icon, grid, glyphs, small) : renderBeads(mark, paint, icon, grid, glyphs, pixels);
+  return paint.uniform ? renderTemplate(mark, paint, icon, grid, settings.glyphs, small) : renderColor(mark, paint, icon, grid, settings, pixels);
 }
 
 export const mosaic: Style = {
@@ -272,6 +283,6 @@ export const mosaic: Style = {
   name: "Mosaic",
   skill: "mosaic-icons",
   finishes: ["flat"],
-  summary: "A field of glass beads with soft color transitions. Slightly larger and brighter beads form the subject.",
+  summary: "A grid of glass beads or flat tiles with a shared outline and color gradient.",
   renderMark,
 };
