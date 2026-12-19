@@ -843,7 +843,7 @@ const setTile = tool(
 
 const setMosaic = tool(
   "set_mosaic",
-  "Tune the Mosaic tile grid. Set tone on individual outlines with set_shape or color_shape. Use set_colors for ink and set_tile for paper.",
+  "Tune the Mosaic glass grid and its motifs. Set tone on individual outlines with set_shape or color_shape. Use set_colors for ink and reflected light and set_tile for paper.",
   Type.Object({
     cells: Type.Optional(Type.Integer({ minimum: 12, maximum: 96, description: "Cells across the entire tile, default 48. Small exports simplify automatically." })),
     glyphs: Type.Optional(Type.Union(GLYPHS.map((name) => Type.Literal(name)))),
@@ -989,7 +989,7 @@ How to work:
 - Ask at most one short question when the request is truly ambiguous; otherwise start designing.
 - Style: if the user picked one when starting (get_icon says so), keep it unless they ask for another. Otherwise choose the style that fits the request with set_style before designing. Switch styles whenever the user asks.
 - Read the skill of the icon's style before the first design step (read_skill), and follow its rules.
-- Keep background dots on unless the user asks for a plain tile. Mosaic uses its own full grid and flat paper (read mosaic-icons). For other styles read app-tile.
+- Keep background dots on unless the user asks for a plain tile. In Mosaic this setting enables the paper's glass texture (read mosaic-icons). For other styles read app-tile.
 - Mosaic: build layered outlines with set_shape and vary tone from 0 to 1. Use set_mosaic for grid density and glyphs. Skip dot editing. For a matching subject use start_example before customizing.
 - When shapes overlap, inspect both joins with preview kinds ["detail"]. A foreground edge must run uninterrupted across the shape behind it. In Dots, use fit_dots for curved boundaries and seams before hand edits. Preserve custom dots in examples. Leave the regular interior spacing open.
 - On a blank canvas, start_example offers six editable subjects in every style. Use the multicolor option only for a requested purple and gold Orbit outside Mosaic.

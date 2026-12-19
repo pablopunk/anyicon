@@ -1,18 +1,18 @@
 ---
 name: mosaic-icons
-description: Design Mosaic app icons using a full grid of tiny geometric glyphs. Covers original marks, editable examples, ink density and small-size checks.
+description: Design Mosaic app icons using a grid of beveled glass tesserae. Covers original marks, editable examples, ink coverage and small-size checks.
 ---
 
 # Mosaic
 
-One grid covers the whole tile. Tiny dots describe the paper. Larger circles, slashes, crosses, triangles and
-squares build the subject. Squint at the preview. The subject should read from the change in density alone.
+One grid covers the tile. The tesserae catch a broad light across the subject and a beveled reflection on each
+face. Neighboring colors blend at the seams. Squint at the preview. The silhouette should still read by contrast.
 
 ## Start
 
 Keep the user's selected style. For a new Mosaic icon choose `set_style {"style":"mosaic"}` if needed.
 Read `get_icon` before editing existing work. The default box is 32 units, the grid is 48 cells across the tile
-and the finish is flat. Grid density is independent of the outline coordinates.
+and the finish setting is flat. The glass shading is built into Mosaic. Grid density is independent of the outline coordinates.
 
 For a matching subject on an empty canvas, call `start_example` with the lowercase name and customize the
 result. Each example consists of normal named outlines. Use `get_icon` for their bounds and tones, or
@@ -29,22 +29,25 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
 
 ## Draw a new subject
 
-1. Pick two contrasting colors. Set the ink with `set_colors` (mark) and the paper with `set_tile` (same
-   from and to, glow null, rim false, corner_dots true). This style uses corner_dots for its own background
-   cells. Turn it off for plain paper. Start near scale 0.9–0.95 when the outlines have their own margins.
+1. Pick contrasting ink and paper colors. Set the ink and reflected highlight with `set_colors` (mark and
+   accent). Set the paper and silhouette with `set_tile`. Use matching from and to for a uniform paper
+   color, or pick two related shades for a gradient. The corner_dots setting enables the faint glass
+   texture on the paper. Start near scale 0.9–0.95 when the outlines have their own margins.
 2. Draw the main silhouette with `set_shape`. Use ellipses, polygons, corners or curved steps. Keep important
    strokes and openings at least two cells wide at 32 px (about 3.4 box units at the default scale).
 3. Paint from back to front. Give each add shape a `tone` from 0 to 1. Start with 0.9–1 for the silhouette,
    0.45–0.7 for broad modeling and 0 for paper. Later shapes replace earlier tones locally. For a highlight
    or an opening that can be painted over, use an add shape at tone 0. A cut punches through every layer.
-   Change an existing layer with `color_shape {"id":"glint","tone":0.2}`. Use one ink unless the user requests multiple colors or supplies a multicolor reference.
+   Change an existing layer with `color_shape {"id":"glint","tone":0.2}`. One ink can carry a full gradient.
+   For a requested multicolor design, give adjacent outlines their own colors and keep enough contrast with the paper.
 4. Tune the texture with `set_mosaic {"cells":48,"glyphs":"mixed"}`. Try 28–36 for a chunky mark or 56–72
-   for fine shading. Use glyphs for an ASCII-like alphabet at a fixed size, or squares, dots or strokes for a single shape. The renderer samples the outlines on export.
+   for fine shading. Mixed adds variation to the reflections. Squares gives an even bevel, while glyphs,
+   dots and strokes set geometric motifs into the glass. The renderer samples the outlines on export.
    Skip set_grid, fill, fit_dots, individual dot edits and make_small for outline-based Mosaic marks.
 5. Check `preview {"kinds":["detail","tile","menubar"]}`. At 512 px look for a continuous grid and smooth
    transitions. At 32 and 16 px check that gaps still separate the parts. Widen a cramped opening or simplify
-   the silhouette before increasing grid density. Small sizes automatically use fewer cells and simpler glyphs.
-   Mark-only and single-color drawings omit the paper dots.
+   the silhouette before increasing grid density. Small sizes use fewer cells and soften or drop the bevels.
+   Mark-only and single-color drawings omit the paper texture.
 
 ## Example from scratch
 

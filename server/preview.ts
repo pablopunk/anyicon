@@ -69,13 +69,14 @@ function construction(icon: Icon): Preview {
       .join("");
     const painted = styleOf(icon).renderMark(mark, { color: icon.colors.mark, accent: icon.colors.accent, finish: "flat", id: `c${variant}` }, icon);
     const frame = `<rect x="0" y="0" width="${box}" height="${box}" fill="none" stroke="#666" stroke-width="${box / 256}"/>`;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${box} ${box}">${frame}<g fill="#5A5A5A">${points.join("")}</g>${painted.body}${outlines}</svg>`;
+    const defs = painted.defs ? `<defs>${painted.defs}</defs>` : "";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${box} ${box}">${defs}${frame}<g fill="#5A5A5A">${points.join("")}</g>${painted.body}${outlines}</svg>`;
     cells.push({ pixels: svgPixels(svg, variant === "full" ? 512 : Math.round((512 * mark.box) / icon.box)), zoom: 1, backdrop: "#141414" });
   }
   return {
     kind: "construction",
     png: sheet([cells], "#808080"),
-    caption: `Construction view: the ${variants.join(" and the ")} mark at 512 px per ${icon.box} units, flat color, with grid points (gray), shape outlines (blue; dashed = cut) and the box frame.`,
+    caption: `Construction view: the ${variants.join(" and the ")} mark at 512 px per ${icon.box} units, with grid points (gray), shape outlines (blue; dashed = cut) and the box frame.`,
   };
 }
 
