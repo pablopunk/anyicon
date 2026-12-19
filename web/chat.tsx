@@ -67,7 +67,7 @@ const TOOL_LABELS: Record<string, string> = {
 
 export const STARTERS = [
   "A dotted lightning bolt, warm amber on espresso",
-  "A neon disco ball, every dot a different color",
+  "A Mosaic disco ball with a coral-to-teal gradient",
   "A calm leaf for a notes app, sage on cream",
 ];
 

@@ -1,9 +1,11 @@
 /** The icon document: one geometry that every preview and export is drawn from. Plain JSON, no classes. */
 
 export const GLYPHS = ["mixed", "glyphs", "squares", "dots", "strokes"] as const;
-export type Mosaic = { cells: number; glyphs: (typeof GLYPHS)[number] };
-
 export type Point = { x: number; y: number };
+/** Linear gradient in mark units, with evenly spaced colors. Explicit shape and dot colors override it. */
+export type MosaicGradient = { from: Point; to: Point; colors: string[] };
+export type Mosaic = { cells: number; glyphs: (typeof GLYPHS)[number]; gradient?: MosaicGradient };
+
 /** A dot. `color` overrides the mark color for this dot (#hex); without it the dot takes the mark color. */
 export type Dot = { x: number; y: number; r: number; color?: string };
 /** Rows are `pitch` apart starting at `y`; each row starts `slant` further right than the one above. */

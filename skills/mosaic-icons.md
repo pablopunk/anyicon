@@ -26,6 +26,7 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
 | tempo | Joined notes | #c5a5ff / #4116aa | Carry the shape with bold stems and a sloping beam |
 | sundown | Sun above water | #ff692a / #fff3bf | Separate curved bands with open rows |
 | papillon | Butterfly | #a4ccff / #104bd2 | Frame midtone wings with dense veins and pale spots |
+| neon-disco | Disco ball | Midnight purple / coral through teal | Keep one round outline and give its beads an editable gradient |
 
 ## Draw a new subject
 
@@ -39,7 +40,9 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
    0.45–0.7 for broad modeling and 0 for paper. Later shapes replace earlier tones locally. For a highlight
    or an opening that can be painted over, use an add shape at tone 0. A cut punches through every layer.
    Change an existing layer with `color_shape {"id":"glint","tone":0.2}`. One ink can carry a full gradient.
-   For a requested multicolor design, give adjacent outlines their own colors and keep enough contrast with the paper.
+   For a multicolor wash, use `set_mosaic` with a gradient. Its colors are evenly spaced between two points in mark
+   coordinates. Set an outline's color explicitly for details that should keep their own ink. Pass `gradient: null`
+   to return to the mark ink.
 4. Tune the texture with `set_mosaic {"cells":48,"glyphs":"mixed"}`. Try 28–36 for a chunky mark or 56–72
    for fine shading. Mixed uses round beads with reflections that follow the broad light. Dots uses round beads
    with even reflections. Squares, glyphs and strokes give the mark alternate shapes. The renderer samples the outlines on export.
@@ -48,6 +51,28 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
    transitions. At 32 and 16 px check that gaps still separate the parts. Widen a cramped opening or simplify
    the silhouette before increasing grid density. Small sizes use fewer cells and simplify the reflections.
    Mark-only and single-color drawings omit the paper texture.
+
+## Neon Disco
+
+On an empty Mosaic canvas, call `start_example {"name":"neon-disco"}`. It loads a single editable circle,
+a midnight-purple bead field and a gradient from coral to teal. Call `get_icon` to read the gradient, then
+use `set_mosaic` to change the colors or direction and `set_shape` with id `ball` to resize the outline.
+
+To build the same theme from scratch on a blank 32-unit canvas, call these tools in order.
+
+```text
+set_style {"style":"mosaic"}
+set_tile {"shape":"squircle","from":"#342549","to":"#100b20","glow":"#2b1641","rim":true,"corner_dots":true,"scale":0.95}
+set_colors {"mark":"#ae62ed","accent":"#e1aff5","menubar":"#d587ec"}
+set_shape {"id":"ball","ellipse":{"cx":16,"cy":16,"rx":11,"ry":11},"tone":1}
+set_mosaic {"cells":56,"glyphs":"mixed","gradient":{"from":{"x":10,"y":7},"to":{"x":22,"y":25},"colors":["#ff8968","#ff598f","#ee58d4","#a562ff","#656cfa","#40c6fb","#54efd6"]}}
+rename {"name":"Neon Disco"}
+```
+
+Equal ellipse radii make the silhouette round. Keep the colors inside that one outline and let partial bead
+coverage soften its edge. At 512 px, 56 cells make the edge finer without crowding the individual beads.
+At 16 and 32 px the renderer adapts density to the available pixels, so check the outline and contrast there
+before changing the grid. The tile shape controls the outer app icon independently of the ball.
 
 ## Example from scratch
 

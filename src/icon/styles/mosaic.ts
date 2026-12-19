@@ -143,14 +143,32 @@ function addPath<Key>(groups: Map<Key, string[]>, key: Key, path: string) {
 
 function glassCells(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid) {
   const { field, layers } = sample(mark, icon, paint, grid);
-  const inks = (icon.shapes.length ? layers : mark.dots).map((layer) => ink(layer.color ?? paint.color));
+  const inks = (icon.shapes.length ? layers : mark.dots).map((layer) => layer.color ? ink(layer.color) : undefined);
+  const fallback = ink(paint.color);
+  const gradient = icon.mosaic?.gradient;
+  const colors = gradient?.colors.map(ink) ?? [];
+  const dx = gradient ? gradient.to.x - gradient.from.x : 0;
+  const dy = gradient ? gradient.to.y - gradient.from.y : 0;
+  const lengthSquared = dx ** 2 + dy ** 2;
   const tones = layers.map((layer) => layer.tone ?? 1);
-  const { n } = grid;
+  const { n, start, step } = grid;
+  const inkAt = (i: number, j: number): Ink => {
+    if (!gradient || colors.length < 2 || !Number.isFinite(lengthSquared) || !lengthSquared) return fallback;
+    const x = start + (i + 0.5) * step - gradient.from.x;
+    const y = start + (j + 0.5) * step - gradient.from.y;
+    const position = clamp((x * dx + y * dy) / lengthSquared) * (colors.length - 1);
+    const index = Math.min(colors.length - 2, Math.floor(position));
+    const left = colors[index]!, right = colors[index + 1]!;
+    const t = position - index;
+    return { rgb: mix(left.rgb, right.rgb, t), opacity: left.opacity + (right.opacity - left.opacity) * t };
+  };
   return Array.from({ length: n * n }, (_, at): Ink => {
+    const i = at % n, j = Math.floor(at / n);
+    const base = inkAt(i, j);
     const rgb: RGB = [0, 0, 0];
     let opacity = 0;
-    coverage(field, n, at % n, Math.floor(at / n), (index) => {
-      const source = inks[index]!;
+    coverage(field, n, i, j, (index) => {
+      const source = inks[index] ?? base;
       const weight = (source.opacity * (tones[index] ?? 1)) / 25;
       opacity += weight;
       rgb[0] += source.rgb[0] * weight;

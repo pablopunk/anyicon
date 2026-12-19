@@ -43,7 +43,7 @@ function neonDisco(): Icon {
 }
 
 describe("Mosaic", () => {
-  it("ships its design skill with all six examples", async () => {
+  it("ships its design skill with all Mosaic examples", async () => {
     const skill = await readSkill(styleOf(disc()).skill);
     for (const name of MOSAIC_NAMES) expect(skill).toContain(name);
   });
@@ -141,6 +141,28 @@ describe("Mosaic", () => {
     expect(top - bottom).toBeGreaterThanOrEqual(8);
     expect(pixel(image, 124, 132)[1]).toBeGreaterThan(pixel(image, 116, 132)[1]);
     expect(pixel(image, 132, 132)[0]).toBeGreaterThan(pixel(image, 140, 132)[0]);
+  });
+
+  it.each([16, 32, 64, 512])("renders the Neon Disco gradient on a centered circle at %i px", (size) => {
+    const icon = mosaicExample("neon-disco");
+    const image = svgPixels(iconSvg(icon, { size, layer: "mark" }), size);
+    const radius = (size * 11 * icon.tile.scale) / icon.box;
+    const middle = Math.floor(size / 2);
+    const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+    const reaches = directions.map(([dx, dy]) => {
+      let reach = 0;
+      for (let i = 0; i < middle; i++) {
+        if (pixel(image, middle + i * dx, middle + i * dy)[3] > 45) reach = i;
+      }
+      return reach;
+    });
+    const tolerance = Math.max(1, size / 56);
+    expect(Math.max(...reaches) - Math.min(...reaches)).toBeLessThanOrEqual(tolerance);
+    expect(Math.abs(Math.max(...reaches) - radius)).toBeLessThanOrEqual(tolerance + 1);
+    const early = pixel(image, Math.floor(size * 0.3), Math.floor(size * 0.36));
+    const late = pixel(image, Math.floor(size * 0.7), Math.floor(size * 0.64));
+    expect(early[0]).toBeGreaterThan(early[2]);
+    expect(late[2]).toBeGreaterThan(late[0]);
   });
 
   it("uses saved dot colors when there are no outlines", () => {
