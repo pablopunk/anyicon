@@ -178,70 +178,58 @@ function nearbyColor(cells: Ink[], i: number, j: number, n: number): RGB {
   return [rgb[0] / weight, rgb[1] / weight, rgb[2] / weight];
 }
 
-// A repeating bevel lets every tessera catch the light without an SVG gradient per cell.
-function glassPattern(id: string, start: number, step: number, accent: RGB) {
-  const highlight = color(mix(accent, [255, 255, 255], 0.64));
+// One registered reflection for the entire grid. The glyph paths give each bead its edge.
+function beadPattern(id: string, start: number, step: number, accent: RGB) {
+  const highlight = color(mix(accent, [255, 255, 255], 0.62));
   return (
-    `<linearGradient id="${id}sheen" x2="1" y2="1"><stop stop-color="${highlight}" stop-opacity=".5"/><stop offset=".34" stop-color="${highlight}" stop-opacity=".12"/><stop offset=".53" stop-color="${highlight}" stop-opacity="0"/><stop offset=".81" stop-color="#09061a" stop-opacity=".16"/><stop offset="1" stop-color="#09061a" stop-opacity=".38"/></linearGradient>` +
-    `<linearGradient id="${id}bevel" x2="1" y2="1"><stop stop-color="${highlight}" stop-opacity=".42"/><stop offset=".62" stop-color="${highlight}" stop-opacity="0"/><stop offset="1" stop-color="#09061a" stop-opacity=".37"/></linearGradient>` +
+    `<radialGradient id="${id}sheen" cx=".38" cy=".32" r=".62"><stop stop-color="${highlight}" stop-opacity=".75"/><stop offset=".23" stop-color="${highlight}" stop-opacity=".39"/><stop offset=".53" stop-color="${highlight}" stop-opacity=".03"/><stop offset=".68" stop-color="#100a21" stop-opacity=".12"/><stop offset="1" stop-color="#100a21" stop-opacity=".53"/></radialGradient>` +
     `<pattern id="${id}glass" patternUnits="userSpaceOnUse" x="${round(start, 6)}" y="${round(start, 6)}" width="${round(step, 6)}" height="${round(step, 6)}" viewBox="0 0 1 1">` +
-    `<path d="M0 0H1V1H0Z M.17 .04H.83Q.96 .04 .96 .17V.83Q.96 .96 .83 .96H.17Q.04 .96 .04 .83V.17Q.04 .04 .17 .04Z" fill="#09061a" opacity=".48" fill-rule="evenodd"/>` +
-    `<rect x=".04" y=".04" width=".92" height=".92" rx=".13" fill="url(#${id}sheen)" stroke="url(#${id}bevel)" stroke-width=".054"/>` +
-    `<path d="M.12 .35V.17Q.12 .12 .17 .12H.65L.35 .2Z" fill="url(#${id}bevel)"/></pattern>`
+    `<rect width="1" height="1" fill="url(#${id}sheen)"/></pattern>`
   );
 }
 
-function renderGlass(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid, mode: Mosaic["glyphs"], pixels: number): MarkSvg {
+function renderBeads(mark: Mark, paint: MarkPaint, icon: Icon, grid: Grid, mode: Mosaic["glyphs"], pixels: number): MarkSvg {
   const { n, start, step } = grid;
   const { id } = paint;
-  const detail = clamp((pixels - 32) / 80);
+  const tiny = pixels <= 32;
+  const detail = clamp((pixels - 32) / 64);
   const paper = paint.tileScale !== undefined && icon.tile.cornerDots;
   const paperFrom = ink(icon.tile.from).rgb;
   const paperTo = ink(icon.tile.to).rgb;
   const accent = ink(paint.accent).rgb;
+  const main = ink(paint.color).rgb;
   const cells = glassCells(mark, paint, icon, grid);
   const fills = new Map<string, string[]>();
-  const motifs = new Map<string, string[]>();
   const reflections = new Map<number, string[]>();
-  const custom = mode !== "mixed" && mode !== "squares" && pixels >= 48;
   for (const [at, cell] of cells.entries()) {
-    if (cell.opacity < 0.02) continue;
+    const tone = cell.opacity < 0.02 ? 0 : clamp(cell.opacity);
+    if (!paper && !tone) continue;
     const i = at % n, j = Math.floor(at / n);
     const u = (i + 0.5) / n, v = (j + 0.5) / n;
     const x = start + (i + 0.5) * step, y = start + (j + 0.5) * step;
-    // Broad pools of light keep the mark readable even when its facets are smaller than a pixel.
-    const light = Math.exp(-((u - 0.31) ** 2 + (v - 0.28) ** 2) * 13);
-    const bounce = Math.exp(-((u - 0.79) ** 2 + (v - 0.71) ** 2) * 18);
-    const shade = mix(paperFrom, paperTo, (u + v) / 2);
-    const lit = mix(mix(nearbyColor(cells, i, j, n), shade, 0.22 * (1 - light)), accent, 0.32 * light + 0.16 * bounce);
-    // Let the color under the bevel extend slightly into the seam so antialiasing cannot expose the tile.
-    const tile = glyph("squares", x, y, step * 1.055);
-    const fill = color(lit);
-    addPath(fills, `fill="${fill}" opacity="${round(cell.opacity * (custom ? 0.44 : 1), 2)}"`, tile);
-    if (custom) {
-      // Set the chosen glyph into the glass while keeping a wash of color between the pieces.
-      const form = chooseGlyph(cell.opacity, hash(i, j), mode, false);
-      const path = glyph(form, x, y, step * (mode === "glyphs" ? 0.88 : 0.45 + 0.49 * Math.sqrt(cell.opacity)));
-      addPath(motifs, `fill="${fill}" opacity="${round(cell.opacity, 2)}"`, path);
-    }
+    // A diagonal wash lights the field in related shades, leaving the glass detail to the pattern.
+    const sweep = Math.exp(-((u - v * 0.72 - 0.08) ** 2 * 18 + (v - 0.34) ** 2 * 5));
+    const light = Math.round(sweep * 6) / 6;
+    const ground = mix(paperFrom, paperTo, Math.round((u + v) * 4) / 8);
+    const paperInk = mix(ground, main, (tiny ? 0.15 : 0.23) + light * 0.14);
+    const subject = tone ? nearbyColor(cells, i, j, n) : main;
+    const lit = mix(mix(subject, ground, (tiny ? 0.04 : 0.14) * (1 - light)), accent, 0.18 * light);
+    const fill = color(paper ? mix(paperInk, lit, tiny ? Math.sqrt(tone) : tone) : lit);
+    const opacity = paper ? 1 : tone;
+    const form = mode === "mixed" || tiny ? "dots" : chooseGlyph(tone, 0, mode, false);
+    const size = step * ((tiny ? 0.70 : 0.62) + 0.22 * Math.sqrt(tone));
+    const path = glyph(form, x, y, size);
+    addPath(fills, `fill="${fill}" opacity="${round(opacity, 2)}"`, path);
     if (detail > 0) {
-      const tilt = mode === "mixed" ? 0.72 + 0.28 * hash(i, j) : 0.86;
-      const strength = round(detail * (0.48 + 0.52 * light) * tilt * cell.opacity, 1);
-      if (strength > 0) addPath(reflections, strength, glyph("squares", x, y, step));
+      const gleam = mode === "mixed" ? 0.65 + 0.35 * light : 0.8;
+      const strength = round(detail * gleam * (0.45 + 0.55 * tone) * opacity, 1);
+      if (strength > 0) addPath(reflections, strength, path);
     }
   }
-  const span = round(n * step, 6), offset = round(start, 6);
-  const backdrop = `<rect x="${offset}" y="${offset}" width="${span}" height="${span}"`;
-  const defs = [
-    paper ? `<radialGradient id="${id}wash" cx=".28" cy=".27" r=".72"><stop stop-color="${paint.color}" stop-opacity=".2"/><stop offset="1" stop-color="${paint.color}" stop-opacity="0"/></radialGradient>` : "",
-    reflections.size || (paper && detail > 0) ? glassPattern(id, start, step, accent) : "",
-  ].join("");
   return {
-    defs,
+    defs: reflections.size ? beadPattern(id, start, step, accent) : "",
     body: [
-      paper ? `${backdrop} fill="url(#${id}wash)"/>` : "",
-      paper && detail > 0 ? `${backdrop} fill="url(#${id}glass)" opacity="${round(detail * 0.16, 2)}"/>` : "",
-      ...[...fills, ...motifs].map(([fill, paths]) => `<path ${fill} d="${paths.join("")}"/>`),
+      ...[...fills].map(([fill, paths]) => `<path ${fill} d="${paths.join("")}"/>`),
       ...[...reflections].map(([opacity, paths]) => `<path fill="url(#${id}glass)" opacity="${opacity}" d="${paths.join("")}"/>`),
     ].join(""),
   };
@@ -258,7 +246,7 @@ function renderMark(mark: Mark, paint: MarkPaint, icon: Icon): MarkSvg {
   const n = Math.max(1, Math.min(cells, limit));
   const step = mark.box / (scale * n);
   const grid = { n, start: (mark.box - n * step) / 2, step };
-  return paint.uniform ? renderTemplate(mark, paint, icon, grid, glyphs, small) : renderGlass(mark, paint, icon, grid, glyphs, pixels);
+  return paint.uniform ? renderTemplate(mark, paint, icon, grid, glyphs, small) : renderBeads(mark, paint, icon, grid, glyphs, pixels);
 }
 
 export const mosaic: Style = {
@@ -266,6 +254,6 @@ export const mosaic: Style = {
   name: "Mosaic",
   skill: "mosaic-icons",
   finishes: ["flat"],
-  summary: "A grid of glass tesserae with beveled reflections and soft color transitions. Layer outlines with different tones to draw the subject.",
+  summary: "A field of glass beads with soft color transitions. Slightly larger and brighter beads form the subject.",
   renderMark,
 };

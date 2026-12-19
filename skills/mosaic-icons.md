@@ -1,12 +1,12 @@
 ---
 name: mosaic-icons
-description: Design Mosaic app icons using a grid of beveled glass tesserae. Covers original marks, editable examples, ink coverage and small-size checks.
+description: Design Mosaic app icons using a continuous grid of glass beads. Covers original marks, editable examples, ink coverage and small-size checks.
 ---
 
 # Mosaic
 
-One grid covers the tile. The tesserae catch a broad light across the subject and a beveled reflection on each
-face. Neighboring colors blend at the seams. Squint at the preview. The silhouette should still read by contrast.
+One grid of glass beads covers the tile. Slightly larger beads make the silhouette. Use a few related shades across
+the field and let the soft reflection on each bead carry the detail. Squint at the preview to check the silhouette.
 
 ## Start
 
@@ -31,8 +31,8 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
 
 1. Pick contrasting ink and paper colors. Set the ink and reflected highlight with `set_colors` (mark and
    accent). Set the paper and silhouette with `set_tile`. Use matching from and to for a uniform paper
-   color, or pick two related shades for a gradient. The corner_dots setting enables the faint glass
-   texture on the paper. Start near scale 0.9–0.95 when the outlines have their own margins.
+   color, or pick two related shades for a gradient. The corner_dots setting enables the glass beads on the
+   paper. Start near scale 0.9–0.95 when the outlines have their own margins.
 2. Draw the main silhouette with `set_shape`. Use ellipses, polygons, corners or curved steps. Keep important
    strokes and openings at least two cells wide at 32 px (about 3.4 box units at the default scale).
 3. Paint from back to front. Give each add shape a `tone` from 0 to 1. Start with 0.9–1 for the silhouette,
@@ -41,12 +41,12 @@ result. Each example consists of normal named outlines. Use `get_icon` for their
    Change an existing layer with `color_shape {"id":"glint","tone":0.2}`. One ink can carry a full gradient.
    For a requested multicolor design, give adjacent outlines their own colors and keep enough contrast with the paper.
 4. Tune the texture with `set_mosaic {"cells":48,"glyphs":"mixed"}`. Try 28–36 for a chunky mark or 56–72
-   for fine shading. Mixed adds variation to the reflections. Squares gives an even bevel, while glyphs,
-   dots and strokes set geometric motifs into the glass. The renderer samples the outlines on export.
+   for fine shading. Mixed uses round beads with reflections that follow the broad light. Dots uses round beads
+   with even reflections. Squares, glyphs and strokes give the mark alternate shapes. The renderer samples the outlines on export.
    Skip set_grid, fill, fit_dots, individual dot edits and make_small for outline-based Mosaic marks.
 5. Check `preview {"kinds":["detail","tile","menubar"]}`. At 512 px look for a continuous grid and smooth
    transitions. At 32 and 16 px check that gaps still separate the parts. Widen a cramped opening or simplify
-   the silhouette before increasing grid density. Small sizes use fewer cells and soften or drop the bevels.
+   the silhouette before increasing grid density. Small sizes use fewer cells and simplify the reflections.
    Mark-only and single-color drawings omit the paper texture.
 
 ## Example from scratch

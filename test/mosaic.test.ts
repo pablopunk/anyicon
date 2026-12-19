@@ -77,6 +77,29 @@ describe("Mosaic", () => {
     expect(svgPixels(iconSvg(icon, options), 128).data).toEqual(paper.data);
   });
 
+  it("uses round beads across the field with a modest increase in diameter for the subject", () => {
+    const icon = disc();
+    icon.mosaic = { cells: 32 };
+    const image = svgPixels(iconSvg(icon, { size: 512 }), 512);
+    const paper = svgPixels(iconSvg(icon, { size: 512, layer: "background" }), 512);
+    const y = 264;
+    const countBead = (cx: number, row: number) => {
+      let width = 0;
+      for (let x = cx - 8; x < cx + 8; x++) {
+        const [r, g, b] = pixel(image, x, row);
+        const [pr, pg, pb] = pixel(paper, x, row);
+        if (Math.max(Math.abs(r - pr), Math.abs(g - pg), Math.abs(b - pb)) > 8) width++;
+      }
+      return width;
+    };
+    const backgroundWidth = countBead(40, y);
+    const subjectWidth = countBead(264, y);
+    expect(backgroundWidth).toBeGreaterThan(7);
+    expect(subjectWidth).toBeGreaterThan(backgroundWidth);
+    expect(subjectWidth / backgroundWidth).toBeLessThan(1.5);
+    expect(countBead(264, y - 5)).toBeLessThan(subjectWidth);
+  });
+
   it("handles local paper, subsequent ink, and through cuts in order", () => {
     const icon = disc();
     const body = icon.shapes[0]!;
@@ -86,7 +109,7 @@ describe("Mosaic", () => {
     expect(center()[3]).toBe(0);
     icon.shapes.push({ ...body, id: "ink", color: "#123456" });
     const [r, g, b, a] = center();
-    expect(a).toBe(255);
+    expect(a).toBeGreaterThan(120);
     expect(b).toBeGreaterThan(g);
     expect(g).toBeGreaterThan(r);
     icon.shapes.unshift({ ...body, id: "hole", op: "cut" });
@@ -106,12 +129,12 @@ describe("Mosaic", () => {
     expect(pb).toBeGreaterThan(pr);
     expect(pr).toBeGreaterThan(pg);
     expect(r - g).toBeGreaterThan(50);
-    expect(cg - cr).toBeGreaterThan(50);
+    expect(cg - cr).toBeGreaterThan(40);
     expect(cb - cr).toBeGreaterThan(50);
     expect(svg.includes("<pattern ")).toBe(size === 64);
   });
 
-  it("shades inside a tessera and blends the colors across its neighbors", () => {
+  it("shades inside a bead and blends the colors across its neighbors", () => {
     const image = svgPixels(iconSvg(neonDisco(), { size: 256 }), 256);
     const [top] = pixel(image, 106, 106);
     const [bottom] = pixel(image, 109, 109);
@@ -131,10 +154,10 @@ describe("Mosaic", () => {
     const [r, g, b, a] = pixel(pixels, 20, 32);
     const [, green, blue, alpha] = pixel(pixels, 44, 32);
     expect(Math.min(r, g) - b).toBeGreaterThan(50);
-    expect(a).toBe(255);
+    expect(a).toBeGreaterThan(120);
     expect(green - blue).toBeGreaterThan(50);
-    expect(alpha).toBeGreaterThan(100);
-    expect(alpha).toBeLessThan(180);
+    expect(alpha).toBeGreaterThan(45);
+    expect(alpha).toBeLessThan(a * 0.8);
   });
 
   it("gives each glyph mode a reproducible drawing", () => {
