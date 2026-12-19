@@ -10,8 +10,10 @@ const palettes = {
   sundown: ["Sundown", "#ff692a", "#fff3bf"],
   papillon: ["Papillon", "#a4ccff", "#104bd2"],
 } as const;
-export type MosaicName = keyof typeof palettes;
-export const MOSAIC_NAMES = Object.keys(palettes) as MosaicName[];
+export type SharedExampleName = keyof typeof palettes;
+export const SHARED_EXAMPLE_NAMES = Object.keys(palettes) as SharedExampleName[];
+export const MOSAIC_NAMES = [...SHARED_EXAMPLE_NAMES, "neon-disco"] as const;
+export type MosaicName = (typeof MOSAIC_NAMES)[number];
 
 const { PI, sin, cos } = Math;
 type Pair = [number, number];
@@ -42,6 +44,22 @@ function stroke(points: Point[], width: number) {
 }
 
 export function mosaicExample(name: MosaicName) {
+  if (name === "neon-disco") {
+    const icon = blankIcon("Neon Disco", "mosaic");
+    icon.tile = { ...icon.tile, from: "#342549", to: "#100b20", glow: "#2b1641", rim: true };
+    icon.colors = { mark: "#ae62ed", accent: "#e1aff5", menubar: "#d587ec" };
+    icon.shapes = [{ id: "ball", op: "add", tone: 1, corners: ellipse(16, 16, 11, 11) }];
+    icon.mosaic = {
+      cells: 56,
+      glyphs: "mixed",
+      gradient: {
+        from: { x: 10, y: 7 },
+        to: { x: 22, y: 25 },
+        colors: ["#ff8968", "#ff598f", "#ee58d4", "#a562ff", "#656cfa", "#40c6fb", "#54efd6"],
+      },
+    };
+    return icon;
+  }
   const [title, paper, ink] = palettes[name];
   const icon = blankIcon(title, "mosaic");
   icon.tile.from = icon.tile.to = paper;

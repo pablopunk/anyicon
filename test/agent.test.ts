@@ -8,7 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IconDoc, LibraryDoc } from "../server/docs";
 import { BACKGROUND, openAnyiconHarness } from "../server/harness";
 import { type Agent, createIcons } from "../server/icons";
+import { readSkill } from "../server/skills";
 import { EXAMPLE_NAMES } from "../src/icon/examples";
+import { mosaicExample } from "../src/icon/mosaic-examples";
 import { STYLES } from "../src/icon/styles";
 import { svgPixels } from "../server/raster";
 import { orbitExample } from "../src/icon/orbit";
@@ -133,6 +135,61 @@ describe("the agent builds an icon with its tools", () => {
     const icon = await icons.icon(id);
     expect(icon).toMatchObject({ style: "mosaic", stylePicked: true, name: "Boo", mosaic: { cells: 36, glyphs: "glyphs" } });
     expect(icon.shapes.find(s => s.id === "shade")?.tone).toBe(0.35);
+  });
+
+  it("can reproduce Neon Disco through the preset and the skill's tool recipe", async () => {
+    const example = mosaicExample("neon-disco");
+    const id = await icons.create(agent, "account:test", "mosaic");
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("start_example", { name: "neon-disco" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("get_icon", {})], { stopReason: "toolUse" }),
+      (context) => {
+        const last = context.messages.at(-1) as { content: { type: string; text?: string }[] };
+        expect(last.content.some((part) => part.text?.includes(`Mosaic gradient: ${JSON.stringify(example.mosaic!.gradient)}`))).toBe(true);
+        return fauxAssistantMessage(fauxText("Neon Disco."));
+      },
+    ]);
+    await icons.send(agent, id, "Start Neon Disco", "neon-disco-example");
+    const target = (await harness.conversation(id as ConversationId, BACKGROUND))!;
+    await target.waitForIdle(BACKGROUND);
+    expect(await icons.icon(id)).toEqual({ ...example, stylePicked: true });
+
+    const skill = await readSkill("mosaic-icons");
+    const recipe = skill.match(/```text\n([\s\S]+?)\n```/)![1]!;
+    faux.setResponses([
+      ...recipe.split("\n").map((line) => {
+        const [name, json] = line.split(/ (?=\{)/, 2);
+        return fauxAssistantMessage([fauxToolCall(name!, JSON.parse(json!))], { stopReason: "toolUse" });
+      }),
+      fauxAssistantMessage(fauxText("Built Neon Disco.")),
+    ]);
+    const custom = await icons.create(agent, "account:test", "mosaic");
+    await icons.send(agent, custom, "Build Neon Disco from scratch", "neon-disco-recipe");
+    await (await harness.conversation(custom as ConversationId, BACKGROUND))!.waitForIdle(BACKGROUND);
+    expect(await icons.icon(custom)).toEqual({ ...example, stylePicked: true });
+
+    for (const surface of ["tiles", "glass"] as const) {
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("set_mosaic", { surface })], { stopReason: "toolUse" }),
+        fauxAssistantMessage([fauxToolCall("get_icon", {})], { stopReason: "toolUse" }),
+        (context) => {
+          const last = context.messages.at(-1) as { content: { type: string; text?: string }[] };
+          expect(last.content.some((part) => part.text?.includes(`surface ${surface}`))).toBe(true);
+          return fauxAssistantMessage(fauxText("Changed the Mosaic surface."));
+        },
+      ]);
+      await icons.send(agent, id, `Switch Mosaic to ${surface}`, `neon-disco-${surface}`);
+      await target.waitForIdle(BACKGROUND);
+      expect(await icons.icon(id)).toEqual({ ...example, stylePicked: true, mosaic: { ...example.mosaic, surface } });
+    }
+
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("set_mosaic", { gradient: null })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Cleared the gradient.")),
+    ]);
+    await icons.send(agent, id, "Use a single color", "neon-disco-monochrome");
+    await target.waitForIdle(BACKGROUND);
+    expect((await icons.icon(id)).mosaic).toEqual({ cells: 56, glyphs: "mixed", surface: "glass" });
   });
 
   it("builds an original Mosaic from the skill's crescent recipe", async () => {

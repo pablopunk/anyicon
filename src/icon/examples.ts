@@ -1,14 +1,14 @@
 import { ellipse, insideShape, outlineDistance } from "./geometry";
-import { mosaicExample, MOSAIC_NAMES, type MosaicName } from "./mosaic-examples";
+import { mosaicExample, SHARED_EXAMPLE_NAMES, type MosaicName, type SharedExampleName } from "./mosaic-examples";
 import type { Dot, Icon, Shape } from "./model";
 import { orbitExample } from "./orbit";
 import { mix } from "./styles/emblem";
 import { fitGrid } from "./taper";
 
-export const EXAMPLE_NAMES = MOSAIC_NAMES;
+export const EXAMPLE_NAMES = SHARED_EXAMPLE_NAMES;
 
 /** Reduce the tonal layers to silhouettes and open spaces for the three relief and dot styles. */
-function outlines(name: Exclude<MosaicName, "orbit">, layers: Shape[]): Shape[] {
+function outlines(name: Exclude<SharedExampleName, "orbit">, layers: Shape[]): Shape[] {
   const part = (id: string, op: Shape["op"] = "add"): Shape => ({
     id,
     op,
@@ -111,6 +111,7 @@ function exampleDots(icon: Icon) {
 export function styleExample(name: MosaicName, style: string): Icon {
   const icon = mosaicExample(name);
   if (style === "mosaic") return icon;
+  if (name === "neon-disco") throw new Error("Choose Mosaic with set_style before starting Neon Disco.");
   icon.style = style;
   icon.finish = "glass";
   const ink = icon.colors.mark,
